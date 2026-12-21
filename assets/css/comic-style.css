@@ -309,3 +309,340 @@ body {
   font-size: 15px;
   font-weight: 600;
 }
+
+/* ── Speech-bubble count badges ── */
+.file-count-badge {
+  position: relative;
+  background: var(--accent-soft);
+  color: var(--text);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  padding: 6px 18px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 22px;               /* room for the tail */
+}
+
+/* Speech-bubble tail (border trick: rotated square, two ink sides) */
+.file-count-badge::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: 20px;
+  width: 10px;
+  height: 10px;
+  background: var(--accent-soft);
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: rotate(45deg) skewX(-8deg);
+}
+
+/* ═══════════════════════════════════════════
+   6. GRID & CARDS — comic panels
+   ═══════════════════════════════════════════ */
+.grid {
+  gap: 20px;
+}
+
+.card {
+  background: var(--bg-card);
+  border: 2px solid var(--border);      /* thick ink panel border */
+  border-radius: var(--radius);
+  box-shadow: 4px 4px 0 var(--comic-shadow);
+  transition: transform var(--transition), box-shadow var(--transition),
+              border-color var(--transition);
+}
+
+/* Repurpose the inline left gradient bar as a solid accent ink stripe */
+.card::before {
+  background: var(--accent);
+  width: 6px;
+}
+
+.card:hover {
+  transform: translate(-2px, -2px) rotate(-0.4deg);
+  box-shadow: 7px 7px 0 var(--comic-shadow);
+  border-color: var(--border);
+}
+
+.card:hover::before { transform: scaleY(1); }
+
+.card:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--comic-shadow);
+}
+
+/* Punchier "pop" entrance (same keyframe name as original) */
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.94) rotate(-1deg); }
+  70%  { transform: translateY(-2px) scale(1.02) rotate(0.3deg); }
+  to   { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+.card .card-icon {
+  background: var(--accent-soft);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  transition: transform var(--transition);
+}
+
+.card:hover .card-icon {
+  transform: rotate(-6deg) scale(1.05);
+}
+
+.card .card-title {
+  font-weight: 700;
+}
+
+/* ── List mode: slimmer panels, same ink language ── */
+.grid.list-mode .card {
+  border-width: 2px;
+  box-shadow: 3px 3px 0 var(--comic-shadow);
+}
+
+.grid.list-mode .card:hover {
+  box-shadow: 4px 4px 0 var(--comic-shadow);
+}
+
+.grid.list-mode .card .card-icon {
+  border-width: 2px;
+  box-shadow: 1.5px 1.5px 0 var(--comic-shadow);
+}
+
+/* ═══════════════════════════════════════════
+   7. EMPTY STATE
+   ═══════════════════════════════════════════ */
+.empty-state .empty-icon {
+  display: inline-block;
+  filter: drop-shadow(3px 3px 0 var(--comic-shadow));
+}
+
+.empty-state p,
+.empty-state .hint {
+  font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════
+   8. READER VIEW — comic panel with mac-dots
+   ═══════════════════════════════════════════ */
+
+/* ── Reader header (class names from reader-header.css, restyled) ── */
+.reader-header {
+  background: var(--bg-card);
+  backdrop-filter: none;
+  border-bottom: 2px solid var(--border);
+  height: 56px;
+}
+
+.reader-back-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2.5px 2.5px 0 var(--comic-shadow);
+  transition: transform var(--transition), box-shadow var(--transition),
+              background var(--transition), color var(--transition);
+}
+
+.reader-back-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--ink);
+  box-shadow: 3.5px 3.5px 0 var(--comic-shadow);
+  transform: translate(-1px, -1px);
+}
+
+.reader-back-btn:active {
+  transform: translate(2.5px, 2.5px);   /* pressed: shadow collapses */
+  box-shadow: 0 0 0 var(--comic-shadow);
+}
+
+.reader-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* Speech-bubble badge in the reader header (no tail — tight header row).
+   --accent-soft is light yellow in light mode (needs dark text) and a
+   muted dark maroon in dark mode (needs light text), so --text is used. */
+.infobar-badge {
+  background: var(--accent-soft);
+  color: var(--text);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* ── Reader body: bigger halftone backdrop ── */
+.reader-body {
+  background:
+    radial-gradient(circle, var(--paper-dot) 1.8px, transparent 1.9px);
+  background-size: 26px 26px;
+}
+
+/* ── Reader card: the comic panel itself ── */
+.reader-card {
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 8px 8px 0 var(--comic-shadow);   /* hard panel shadow */
+}
+
+.reader-card-toolbar {
+  height: 34px;
+  background: var(--accent-soft);
+  border-bottom: 2px solid var(--ink);
+}
+
+/* Keep the dot colors, give each a comic ink outline */
+.reader-dot {
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+/* ── Loading overlay: behavior untouched (.hidden + spin keyframes) ── */
+.reader-loading p {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* ═══════════════════════════════════════════
+   9. SCROLLBAR — chunky ink thumb
+   ═══════════════════════════════════════════ */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 5px;
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* ═══════════════════════════════════════════
+   10. SHARED CHROME — theme chrome for any page
+   that links this file AFTER its own theme tokens
+   (currently: index.html, doc-viewer.html).
+   Scoped to [data-theme] so it never touches page body
+   typography or content styling.
+   ═══════════════════════════════════════════ */
+
+/* Reader top bar — comic panel */
+.reader-header {
+  background: var(--bg-card);
+  backdrop-filter: none;
+  border-bottom: 2px solid var(--border);
+}
+
+.reader-back-btn,
+.reader-action-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2.5px 2.5px 0 var(--comic-shadow);
+  transition: transform var(--transition), box-shadow var(--transition),
+              background var(--transition), color var(--transition);
+}
+
+.reader-back-btn:hover,
+.reader-action-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--ink);
+  box-shadow: 3.5px 3.5px 0 var(--comic-shadow);
+  transform: translate(-1px, -1px);
+}
+
+.reader-back-btn:active,
+.reader-action-btn:active {
+  transform: translate(2.5px, 2.5px);   /* pressed: shadow collapses */
+  box-shadow: 0 0 0 var(--comic-shadow);
+}
+
+.reader-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Speech-bubble badge in the reader header (no tail — tight header row).
+   --accent-soft is light in light mode (needs dark text) and a
+   muted dark tone in dark mode (needs light text), so --text is used. */
+.infobar-badge {
+  background: var(--accent-soft);
+  color: var(--text);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* Chunky scrollbar (shared) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 5px;
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* ═══════════════════════════════════════════
+   11. RESPONSIVE (≤ 640px)
+   ═══════════════════════════════════════════ */
+@media (max-width: 640px) {
+  .hero h1 {
+    font-size: 30px;
+    transform: rotate(-1.5deg);
+  }
+  .hero h1::after { height: 8px; bottom: -10px; }
+
+  .grid { gap: 14px; }
+  .card {
+    box-shadow: 3px 3px 0 var(--comic-shadow);
+  }
+  .card:hover {
+    box-shadow: 4px 4px 0 var(--comic-shadow);
+    transform: translate(-1px, -1px);   /* subtler lift on touch devices */
+  }
+
+  .reader-card {
+    box-shadow: 4px 4px 0 var(--comic-shadow);
+  }
+  .reader-header { padding: 0 12px; }
+
+  .header { height: 58px; }
+  .header .brand-sub { display: none; }
+  .header .brand { gap: 9px; }
+  .header .brand-icon { width: 30px; height: 30px; font-size: 15px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   FONT CHOICE
+   ---------------------------------------------------------------------
+   Display font: "Baloo 2" (weights 600/700/800).
+   • Google Fonts lists a VIETNAMESE subset for Baloo 2 (subsets:
+     latin, latin-ext, devanagari, vietnamese), so the page title
+     "Tài liệu HTML" and other Vietnamese headings render correctly
+     with full diacritics (à, ệ, ữ, ọ…).
+   • Why NOT Bangers: Bangers is a classic comic font but only supports
+     latin / latin-ext — Vietnamese diacritics would fall back to a
+     mismatched system font mid-word. Paytone One likewise lacks
+     Vietnamese.
+   • The stack `'Baloo 2', 'Noto Sans', sans-serif` (--font-display)
+     guarantees coverage: Noto Sans (already loaded by the page, full
+     Vietnamese support) is the fallback for any glyph Baloo 2 lacks.
+   • Body text keeps the original 'Noto Sans' stack — unchanged.
+   ═══════════════════════════════════════════════════════════════════ */
