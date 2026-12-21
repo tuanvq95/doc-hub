@@ -1408,3 +1408,236 @@ window.addEventListener('scroll', function() {
     scrollTopBtn.classList.remove('visible');
   }
 }, { passive: true });
+
+// ═══════════════════════════════════════════
+// Load file list from Python http.server directory browsing
+// Python returns <pre><a href="...">...</a></pre> (not a table)
+// ═══════════════════════════════════════════
+async function loadFileList() {
+  try {
+    const res = await fetch(MD_FOLDER);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const html = await res.text();
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const links = doc.querySelectorAll('a[href]');
+
+    const files = [];
+    links.forEach((a) => {
+      let href = a.getAttribute('href');
+      if (!href) return;
+      href = href.replace(/\/$/, '');
+      // Skip parent directory link
+      if (href === '..' || href === '../') return;
+      const name = href.split('/').pop();
+      if (name && /\.md$/i.test(name) && !/^index\.md$/i.test(name)) {
+        files.push({
+          href: href,
+          name: name,
+          display: displayName(name),
+          icon: cardIcon(name),
+          date: formatDate(name)
+        });
+      }
+    });
+
+    files.sort((a, b) => a.name.localeCompare(b.name));
+    renderFileList(files);
+  } catch (err) {
+    console.error('Failed to load file list:', err);
+    fileGrid.innerHTML = '';
+    emptyState.style.display = 'block';
+    emptyState.querySelector('p').textContent = 'Không thể tải danh sách file';
+    emptyState.querySelector('.hint').textContent = 'Kiểm tra server đang chạy (python -m http.server). Lỗi: ' + err.message;
+  }
+}
+
+// ═══════════════════════════════════════════
+// Render file cards
+// ═══════════════════════════════════════════
+function renderFileList(files) {
+  fileGrid.innerHTML = '';
+  countNum.textContent = files.length + ' tài liệu';
+
+  if (files.length === 0) {
+    emptyState.style.display = 'block';
+    return;
+  }
+
+  emptyState.style.display = 'none';
+
+  files.forEach((f, i) => {
+    const card = document.createElement('div');
+    card.className = 'file-card';
+    card.style.animationDelay = (i * 0.05) + 's';
+    card.innerHTML = `
+      <div class="card-icon">${f.icon}</div>
+      <div class="card-body">
+        <div class="card-title">${f.display}</div>
+        <div class="card-meta">${f.date || 'md'}</div>
+      </div>
+    `;
+    card.addEventListener('click', () => loadFile(f.href));
+    fileGrid.appendChild(card);
+  });
+}
+
+// ═══════════════════════════════════════════
+// Post-process rendered markdown DOM
+// (heading anchors, table wrappers — reading UX)
+// ═══════════════════════════════════════════
+function enhanceMarkdown() {
+  const mdBody = readerBody.querySelector('.md-body');
+  if (!mdBody) return;
+
+  // Heading anchor links (hover to reveal, click to jump & copy link)
+  mdBody.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]').forEach((h) => {
+    const a = document.createElement('a');
+    a.className = 'heading-anchor';
+    a.href = '#' + h.id;
+    a.textContent = '#';
+    a.setAttribute('aria-label', 'Liên kết đến mục này');
+    a.title = 'Sao chép liên kết mục';
+    a.addEventListener('click', function(e) {
+      e.preventDefault();
+      h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      history.replaceState(null, '', '#' + h.id);
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(location.href).catch(() => {});
+      }
+    });
+    h.appendChild(a);
+  });
+
+  // Wrap tables for horizontal scroll on narrow screens
+  mdBody.querySelectorAll('table').forEach((table) => {
+    if (table.parentElement && table.parentElement.classList.contains('table-wrapper')) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-wrapper';
+    table.parentNode.insertBefore(wrapper, table);
+    wrapper.appendChild(table);
+  });
+}
+
+// ═══════════════════════════════════════════
+// Load & render a single markdown file
+// ═══════════════════════════════════════════
+async function loadFile(href) {
+  readerBody.innerHTML = `
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Đang tải tài liệu...</p>
+    </div>
+  `;
+  readerHeader.innerHTML = '';
+  showReader();
+
+  try {
+    const res = await fetch(href);
+    if (!res.ok) throw new Error(`HTTP ${res.status} - File not found`);
+
+    const md = await res.text();
+    currentRawMd = md;
+
+    const html = renderMarkdown(md);
+    const fileName = href.split('/').pop();
+    const displayNameText = displayName(fileName);
+    const readingTime = estimateReadingTime(md);
+    const dateStr = formatDate(fileName);
+
+    // Populate reader topbar & infobar
+    readerTitle.textContent = displayNameText;
+    readerMeta.innerHTML = `${dateStr ? `📅 ${dateStr} · ` : ''}⏱ ${readingTime} đọc`;
+
+    // Render body
+    readerBody.innerHTML = `
+      <article class="md-body">${html}</article>
+    `;
+
+    // Post-process rendered DOM for reading UX
+    enhanceMarkdown();
+
+    // Build TOC from rendered DOM (IDs match exactly what marked.js generated)
+    const headings = buildTOC();
+    renderTOC(headings);
+
+    // Attach copy buttons
+    readerBody.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const code = decodeURIComponent(this.getAttribute('data-code'));
+        navigator.clipboard.writeText(code).then(() => {
+          this.textContent = 'Copied!';
+          setTimeout(() => { this.textContent = 'Copy'; }, 1500);
+        }).catch(() => {
+          this.textContent = 'Fail';
+          setTimeout(() => { this.textContent = 'Copy'; }, 1500);
+        });
+      });
+    });
+
+  } catch (err) {
+    console.error('Failed to load file:', err);
+    readerHeader.innerHTML = '';
+    readerBody.innerHTML = `
+      <div class="error-state">
+        <div class="error-icon">⚠️</div>
+        <h2>Không thể tải tài liệu</h2>
+        <p>${err.message}</p>
+        <p style="font-size:12px;color:var(--text-muted);margin-top:8px;">
+          URL: <code style="font-size:11px;">${href}</code>
+        </p>
+        <button onclick="showList()" style="margin-top:16px;">Quay lại danh sách</button>
+      </div>
+    `;
+  }
+}
+
+// ═══════════════════════════════════════════
+// Router
+// ═══════════════════════════════════════════
+function handleRoute() {
+  // Support both hash routing (#docs/md/...) and query parameter (?file=...)
+  let target = window.location.hash.slice(1);
+  if (!target) {
+    const params = new URLSearchParams(window.location.search);
+    target = params.get('file') || '';
+  }
+  if (isMdTarget(target)) {
+    loadFile(target);
+  } else {
+    showList();
+  }
+}
+
+window.addEventListener('hashchange', handleRoute);
+
+// ═══════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════
+(async function init() {
+  // Apply saved theme
+  applyTheme(currentTheme);
+  // Apply saved view mode
+  applyViewMode(viewMode);
+  // Apply saved width mode
+  applyWidth();
+
+  // Support both hash routing (#docs/md/...) and query parameter (?file=...)
+  let target = window.location.hash.slice(1);
+  if (!target) {
+    const params = new URLSearchParams(window.location.search);
+    target = params.get('file') || '';
+  }
+
+  if (isMdTarget(target)) {
+    showReader();
+    await loadFileList();
+    await loadFile(target);
+  } else {
+    await loadFileList();
+  }
+})();
+</script>
+</body>
+</html>
