@@ -2001,3 +2001,342 @@ function buildFolderItem(f) {
     pathMsg.dataset.kind = kind || '';
     pathMsg.hidden = !text;
   };
+
+  if (f.shared) {
+    // Shared folder: apply the new path on the server (mounts if it is an
+    // external path registered in mounts.json); everyone sees the update.
+    pathInput.setAttribute('aria-label', 'Đường dẫn folder chia sẻ');
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'folder-sync-btn';
+    applyBtn.textContent = '➕';
+    applyBtn.title = 'Chia sẻ folder này cho cả nhóm (đăng lên server)';
+    applyBtn.setAttribute('aria-label', 'Chia sẻ folder cho cả nhóm');
+    applyBtn.addEventListener('click', async () => {
+      const p = normalizePath(pathInput.value);
+      applyBtn.disabled = true;
+      setMsg('Đang chia sẻ…', 'info');
+      try {
+        await addFolderShared(folderTitle(f), p, f.type);
+        // The local draft becomes the shared folder served by the server.
+        f.shared = true;
+        f.path = p;
+        f.display = '';
+        saveFolders();
+        updateSectionHeader(f);
+        loadFolderFiles(f);
+        setMsg('Đã chia sẻ: ' + p, 'ok');
+        renderFolderList();
+      } catch (err) {
+        setMsg(err.message, 'error');
+      } finally {
+        applyBtn.disabled = false;
+      }
+    });
+    pathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); applyBtn.click(); }
+    });
+    pathRow.append(pathLabel, pathInput, applyBtn);
+  } else {
+    pathInput.readOnly = true;
+    pathInput.setAttribute('aria-label', 'Đường dẫn folder (chỉ đọc, dùng nút Chọn thư mục)');
+    if (!localPickerEnabled) {
+      // Server has allowLocalPicker=false: no 📂 button at all, so the
+      // "picker disabled" error can never appear.
+      pathInput.placeholder = 'Chọn thư mục đã bị tắt trên server';
+      const note = document.createElement('span');
+      note.className = 'folder-note';
+      note.textContent = '🚫 tính năng chọn thư mục đã tắt';
+      note.title = 'Server tắt tính năng này (allowLocalPicker=false trong config.json)';
+      pathRow.append(pathLabel, pathInput, note);
+    } else {
+    const syncBtn = document.createElement('button');
+    syncBtn.type = 'button';
+    syncBtn.className = 'folder-sync-btn';
+    syncBtn.textContent = '📂';
+    syncBtn.title = 'Chọn thư mục trên máy chạy server';
+    syncBtn.setAttribute('aria-label', 'Chọn thư mục trên máy chạy server cho folder ' + folderTitle(f));
+    pathRow.append(pathLabel, pathInput, syncBtn);
+
+    syncBtn.addEventListener('click', async () => {
+    syncBtn.disabled = true;
+    syncBtn.textContent = '⏳';
+    // LAN members need the settings password to trigger the dialog.
+    let pass = gateSession().pass || '';
+    if (!pass) {
+      const entered = prompt('Chọn thư mục từ máy khác cần mật khẩu cài đặt:');
+      if (!entered) { setMsg('', ''); syncBtn.disabled = false; syncBtn.textContent = '📂'; return; }
+      const v = await apiPost('verify-password', { password: entered }).catch(() => null);
+      if (!v || !v.ok) { setMsg('Sai mật khẩu cài đặt.', 'error'); syncBtn.disabled = false; syncBtn.textContent = '📂'; return; }
+      pass = entered;
+    }
+    setMsg('Hộp thoại chọn thư mục đang mở trên máy chạy server…', 'info');
+    try {
+      const r = await pickFolderOnPC(f.path, pass);
+      if (r.cancelled) { setMsg('', ''); return; }
+      f.path = normalizePath(r.path);
+      f.display = r.mounted ? r.absolute : '';
+      pathInput.value = f.display || f.path;
+      pathInput.title = pathInput.value;
+      if (!f.name.trim() || f.name === DEFAULT_NEW_NAME) {
+        f.name = r.name;
+        nameInput.value = r.name;
+      }
+      saveFolders();
+      updateSectionHeader(f);
+      loadFolderFiles(f);
+      setMsg('Đã chọn: ' + (f.display || f.path), 'ok');
+    } catch (err) {
+      setMsg(err.message, 'error');
+    } finally {
+      syncBtn.disabled = false;
+      syncBtn.textContent = '📂';
+    }
+    });
+    }
+  }
+
+  // Row 3: file type
+  const typeRow = document.createElement('div');
+  typeRow.className = 'folder-meta';
+  const typeLabel = document.createElement('label');
+  typeLabel.textContent = 'Loại file';
+  const typeSelect = document.createElement('select');
+  typeSelect.setAttribute('aria-label', 'Loại file trong folder');
+  [['html', 'HTML (.html)'], ['md', 'Markdown (.md)']].forEach(([val, text]) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = text;
+    typeSelect.appendChild(o);
+  });
+  typeSelect.value = f.type;
+  typeSelect.addEventListener('change', () => {
+    f.type = typeSelect.value === 'md' ? 'md' : 'html';
+    if (f.shared) {
+      apiPost('shared-folders', {
+        password: gateSession().pass || '',
+        id: String(f.id).replace(/^sh-/, ''),
+        type: f.type
+      }).catch(() => { /* offline: keep the local choice */ });
+    } else {
+      saveFolders();
+    }
+    loadFolderFiles(f);
+  });
+  typeRow.append(typeLabel, typeSelect);
+
+  item.append(row, pathRow, pathMsg, typeRow);
+  attachDrag(item, handle);
+  return item;
+}
+
+function renderFolderList() {
+  const list = document.getElementById('folderList');
+  list.innerHTML = '';
+  if (folders.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'settings-hint';
+    p.textContent = 'Chưa có folder nào. Bấm "Thêm folder" bên dưới.';
+    list.appendChild(p);
+    return;
+  }
+  folders.forEach(f => list.appendChild(buildFolderItem(f)));
+}
+
+// ── Drag & drop reorder (HTML5 DnD, started only from the ☰ handle) ──
+let dragId = null;
+
+function clearDragMarks() {
+  document.querySelectorAll('.folder-item.drag-over, .folder-item.drag-after')
+    .forEach(el => el.classList.remove('drag-over', 'drag-after'));
+}
+
+function attachDrag(item, handle) {
+  handle.addEventListener('mousedown', () => { item.draggable = true; });
+  handle.addEventListener('mouseup', () => { item.draggable = false; });
+
+  item.addEventListener('dragstart', (e) => {
+    dragId = item.dataset.id;
+    item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', dragId); } catch (err) { /* ignore */ }
+  });
+
+  item.addEventListener('dragend', () => {
+    dragId = null;
+    item.draggable = false;
+    item.classList.remove('dragging');
+    clearDragMarks();
+  });
+
+  item.addEventListener('dragover', (e) => {
+    if (!dragId || dragId === item.dataset.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const r = item.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    clearDragMarks();
+    item.classList.add(after ? 'drag-after' : 'drag-over');
+  });
+
+  item.addEventListener('drop', (e) => {
+    if (!dragId || dragId === item.dataset.id) return;
+    e.preventDefault();
+    const r = item.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    moveFolder(dragId, item.dataset.id, after);
+  });
+}
+
+function moveFolder(srcId, targetId, after) {
+  const from = folders.findIndex(f => f.id === srcId);
+  if (from < 0) return;
+  const [moved] = folders.splice(from, 1);
+  let to = folders.findIndex(f => f.id === targetId);
+  if (to < 0) { folders.splice(from, 0, moved); return; }
+  if (after) to++;
+  folders.splice(to, 0, moved);
+  saveFolders();
+  renderFolderList();
+  syncSectionOrder();
+}
+
+// ── Icon picker ──
+let iconPickerCb = null;
+let iconPickerAnchor = null;
+
+function firstGrapheme(s) {
+  s = s.trim();
+  if (!s) return '';
+  if (window.Intl && Intl.Segmenter) {
+    const it = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)[Symbol.iterator]().next();
+    return it.done ? '' : it.value.segment;
+  }
+  return Array.from(s)[0] || '';
+}
+
+function initIconPicker() {
+  const picker = document.getElementById('iconPicker');
+  const grid = document.getElementById('iconPickerGrid');
+
+  const custom = document.createElement('input');
+  custom.type = 'text';
+  custom.className = 'folder-input';
+  custom.placeholder = 'Gõ emoji khác rồi Enter';
+  custom.style.cssText = 'width:100%;margin-bottom:8px;';
+  custom.setAttribute('aria-label', 'Nhập emoji tùy chọn');
+  custom.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const g = firstGrapheme(custom.value);
+    if (g) pickIcon(g);
+  });
+  picker.insertBefore(custom, grid);
+
+  ICON_CHOICES.forEach((emoji) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = emoji;
+    b.setAttribute('aria-label', 'Icon ' + emoji);
+    b.addEventListener('click', () => pickIcon(emoji));
+    grid.appendChild(b);
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (picker.style.display === 'none') return;
+    if (picker.contains(e.target) || (iconPickerAnchor && iconPickerAnchor.contains(e.target))) return;
+    closeIconPicker();
+  });
+}
+
+function pickIcon(emoji) {
+  const cb = iconPickerCb;
+  closeIconPicker();
+  if (cb) cb(emoji);
+}
+
+function openIconPicker(anchor, cb) {
+  const picker = document.getElementById('iconPicker');
+  if (picker.style.display !== 'none' && iconPickerAnchor === anchor) {
+    closeIconPicker();
+    return;
+  }
+  iconPickerCb = cb;
+  iconPickerAnchor = anchor;
+  picker.style.display = 'block';
+
+  const r = anchor.getBoundingClientRect();
+  const w = picker.offsetWidth;
+  const h = picker.offsetHeight;
+  let left = Math.min(r.left, window.innerWidth - w - 8);
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  picker.style.left = Math.max(8, left) + 'px';
+  picker.style.top = top + 'px';
+}
+
+function closeIconPicker() {
+  const picker = document.getElementById('iconPicker');
+  picker.style.display = 'none';
+  iconPickerCb = null;
+  iconPickerAnchor = null;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const picker = document.getElementById('iconPicker');
+  if (picker.style.display !== 'none') {
+    closeIconPicker();
+  } else if (isSettingsOpen()) {
+    closeSettings();
+  }
+});
+
+// ═══════════════════════════════════════════
+// Shared card builder (keyboard accessible + new-tab action)
+// ═══════════════════════════════════════════
+let lastFocusedCard = null;
+
+function createCard(f, i, onOpen, openHref, fallbackMeta) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.animationDelay = (i * 0.05) + 's';
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', 'Mở tài liệu ' + f.display);
+  card.dataset.search = f.display.toLowerCase();
+  card.innerHTML = `
+      <div class="card-icon">${f.icon}</div>
+      <div class="card-body">
+        <div class="card-title">${f.display}</div>
+        <div class="card-meta">${f.date || fallbackMeta || ''}</div>
+      </div>
+    `;
+
+  const activate = () => { lastFocusedCard = card; onOpen(); };
+  card.addEventListener('click', activate);
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      activate();
+    }
+  });
+
+  if (openHref) {
+    const link = document.createElement('a');
+    link.className = 'card-open-link';
+    link.href = openHref;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.title = 'Mở trong tab mới';
+    link.setAttribute('aria-label', 'Mở ' + f.display + ' trong tab mới');
+    link.textContent = '↗';
+    link.addEventListener('click', (e) => e.stopPropagation());
+    link.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation();
+    });
+    card.appendChild(link);
+  }
+
+  return card;
+}
