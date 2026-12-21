@@ -23,12 +23,14 @@ Thêm / sửa / xóa tài liệu xong chỉ cần **refresh trình duyệt**, kh
 - **Tìm kiếm** tài liệu theo tên ngay trên trang.
 - **Đổi giao diện sáng/tối** bằng nút trên thanh tiêu đề (tự nhớ lựa chọn).
 - **Đọc tài liệu**: `.html` mở trực tiếp; `.md` được render qua `doc-viewer.html` (markdown + highlight code).
-- **Cài đặt thư mục (⚙️)**: thêm / xóa / kéo ☰ để sắp xếp các folder hiển thị trên trang, chọn icon cho từng folder.
-  - Thêm folder bên trong dự án: nhập đường dẫn tương đối (ví dụ `docs/huong-dan/`).
-  - Thêm **thư mục ngoài** (bất kỳ đâu trên máy): bấm nút 📂 chọn thư mục trên máy chạy server — server mount thư mục đó qua `mounts.json` và phục vụ tại `_ext/<id>/...`.
-  - ⚠️ Thư mục ngoài **chỉ truy cập được từ localhost** (máy chạy server); máy khác trong LAN không xem được.
-  - Cấu hình folder lưu trong `localStorage` của trình duyệt, không nằm trong repo.
-- Tính năng chọn thư mục bằng hộp thoại có thể tắt bằng `"allowLocalPicker": false` trong `config.json` (nên tắt khi mở server cho máy khác truy cập).
+- **Cài đặt thư mục (⚙️)** — yêu cầu **mật khẩu** (mặc định `6868`, đổi được trong panel cài đặt):
+  - **Folder chia sẻ**: thêm folder cho CẢ NHÓM — lưu trên server (`shared-folders.json`), mọi thành viên LAN thấy giống nhau.
+    - Thêm folder bên trong dự án: nhập đường dẫn tương đối (ví dụ `docs/huong-dan/`) rồi bấm 💾.
+    - Thêm **thư mục ngoài**: nhập đường dẫn tuyệt đối (hoặc id mount có sẵn trong `mounts.json`) — server phục vụ tại `_ext/<id>/...` cho mọi thành viên LAN.
+    - Muốn mount thư mục ngoài bằng hộp thoại chọn thư mục: bấm 📂 (chỉ hộp thoại mở trên máy chạy server, folder vẫn chia sẻ được cho LAN).
+  - **Folder riêng** (không cần mạng): folder thêm khi server không hỗ trợ API chia sẻ chỉ lưu trong `localStorage` của trình duyệt đó.
+  - Đổi mật khẩu: mở cài đặt → khối "🔑 Đổi mật khẩu cài đặt". Khi server còn dùng mật khẩu mặc định, người mở cài đặt đầu tiên được mời đặt mật khẩu mới (nhập mật khẩu mới vào ô, bấm "Đặt mật khẩu").
+- Tính năng chọn thư mục bằng hộp thoại có thể tắt bằng `"allowLocalPicker": false` trong `config.json` (chỉ tắt hộp thoại 📂, không ảnh hưởng folder chia sẻ).
 
 ## Quản lý server (`manage.cmd`)
 
@@ -42,7 +44,7 @@ Double-click `manage.cmd` để mở menu, đầu menu luôn hiện trạng thá
 | 4 | Khởi động lại (chọn lại chế độ) |
 | 5 / 6 | Bật / tắt tự chạy cùng Windows |
 | 7 | Xem log (`server.log`, chỉ có khi chạy nền) |
-| 8 | Gỡ cài đặt: dừng server, tắt auto start, xóa file log/pid/trạng thái và (tùy chọn) `mounts.json` (giữ nguyên tài liệu và cấu hình) |
+| 8 | Gỡ cài đặt: dừng server, tắt auto start, xóa file log/pid/trạng thái/`shared-folders.json` và (tùy chọn) `mounts.json` (giữ nguyên tài liệu và cấu hình) |
 
 Dùng dòng lệnh (không menu):
 
@@ -59,7 +61,7 @@ manage.cmd status | start [--background|--console] | stop | restart | autostart-
 2. Khởi động lại server (`manage.cmd` → `4`).
 3. Mở `http://localhost:<port mới>`.
 
-Muốn máy khác trong mạng LAN truy cập: dùng `http://<IP máy chạy server>:<port>` (có thể cần cho phép port trong Windows Firewall). Lưu ý: tài liệu trong `docs/` vẫn chia sẻ được cho LAN, nhưng **thư mục mount ngoài** (`_ext/`) chỉ dùng được trên localhost.
+Muốn máy khác trong mạng LAN truy cập: dùng `http://<IP máy chạy server>:<port>` (có thể cần cho phép port trong Windows Firewall). Tài liệu trong `docs/` và các folder chia sẻ (kể cả thư mục mount ngoài `_ext/`) đều xem được từ LAN; các thao tác thêm / sửa / xóa folder cần mật khẩu cài đặt.
 
 ## Xử lý sự cố
 
@@ -75,11 +77,12 @@ Muốn máy khác trong mạng LAN truy cập: dùng `http://<IP máy chạy ser
 | ---------------- | --------- |
 | `docs/` | Tài liệu HTML mặc định của bạn |
 | `docs/md/` | Tài liệu Markdown mặc định của bạn |
-| `config.json` | Cấu hình `port`, `host`, `allowLocalPicker` (bật/tắt chọn thư mục từ trình duyệt) |
+| `config.json` | Cấu hình `port`, `host`, `allowLocalPicker`, `settingsPassword` (mật khẩu cài đặt, mặc định `6868`) — chứa mật khẩu nên không commit |
 | `mounts.json` | Danh sách thư mục ngoài đã mount (tự sinh, không cần sửa tay) |
+| `shared-folders.json` | Danh sách folder chia sẻ cho LAN (tự sinh khi thêm folder trong cài đặt) |
 | `manage.cmd` / `manage.py` | Menu quản lý server: chạy, dừng, restart, auto start, gỡ cài đặt |
 | `start_server_doc_hub.vbs` | Chạy nhanh server nền, ẩn cửa sổ |
-| `server.py` | Server HTTP (UTF-8, mount thư mục ngoài `/api/pick-folder`) |
+| `server.py` | Server HTTP (UTF-8, API chia sẻ folder + mật khẩu, mount thư mục ngoài `/api/pick-folder`) |
 | `index.html` | Trang chính: danh sách tài liệu, tìm kiếm, cài đặt folder |
 | `doc-viewer.html` | Trang đọc `.md` (render markdown, highlight code) |
 | `assets/css/` | CSS dùng chung và theme |
