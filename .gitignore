@@ -3,6 +3,10 @@ server.log
 server.pid
 .manage-state.json
 
+# Folder chia sẻ + cấu hình có mật khẩu (chứa settingsPassword — không commit)
+shared-folders.json
+config.json
+
 # Tài liệu người dùng (mount qua mounts.json — nằm ngoài thư mục này;
 # nếu bỏ trực tiếp vào docs/ thì bỏ comment các dòng dưới)
 # docs/*

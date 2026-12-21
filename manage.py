@@ -347,7 +347,8 @@ def uninstall():
     if server_status()["state"] == "running":
         stop()
     autostart_off()
-    for p in (PID_FILE, LOG_FILE, LOG_FILE + ".old", STATE_FILE):
+    for p in (PID_FILE, LOG_FILE, LOG_FILE + ".old", STATE_FILE,
+              os.path.join(ROOT, "shared-folders.json")):
         _rm(p)
     if os.path.exists(MOUNTS_FILE) and confirm("Xóa luôn mounts.json (danh sách thư mục ngoài đã chọn)?"):
         _rm(MOUNTS_FILE)
