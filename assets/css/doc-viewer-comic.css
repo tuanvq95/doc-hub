@@ -1,0 +1,461 @@
+/* ═══════════════════════════════════════════════════════════════════
+   doc-viewer-comic.css — "Comic Book" visual redesign for doc-viewer.html
+   ---------------------------------------------------------------------
+   Load AFTER the inline <style> block in doc-viewer.html so these rules
+   override it at equal specificity (source order).
+
+   Complements comic-style.css (index.html):
+   • Same softened comic palette & theming approach (muted charcoal ink,
+     cream paper, hard offset shadows in mauve-grey, soft red accent).
+   • doc-viewer-specific extras: --bg-secondary, --bg-code,
+     --bg-code-header, --accent-glow, --shadow-md, --shadow-lg,
+     --font-display, --ink, --comic-shadow, --paper-dot.
+   • Reading content (.md-body) keeps clean typography for readability —
+     only page chrome gets the comic treatment.
+   • Dark mode follows BOTH prefers-color-scheme AND data-theme, since
+     doc-viewer only sets data-theme (light = no attribute).
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Comic display font (Vietnamese subset) — Baloo 2 */
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap');
+
+/* ═══════════════════════════════════════════
+   1. THEME TOKENS — light (comic paper)
+   !important: inline theme blocks in doc-viewer.html also use
+   !important, and this file loads later so it wins.
+   ═══════════════════════════════════════════ */
+:root,
+[data-theme="light"] {
+  --bg: #f6efdd !important;
+  --bg-secondary: #fffcf3 !important;
+  --bg-card: #fffcf3 !important;
+  --bg-code: #faf4e4 !important;
+  --bg-code-header: #f0e8d2 !important;
+  --text: #2e2e38 !important;
+  --text-secondary: #5a5a66 !important;
+  --text-muted: #94909e !important;
+  --accent: #e0604c !important;
+  --accent-soft: #ffe8a3 !important;
+  --accent-hover: #c94f3d !important;
+  --accent-glow: rgba(224, 96, 76, 0.14) !important;
+  --border: #3f3f4c !important;
+  --border-light: #ddd6c2 !important;
+  --shadow-sm: 2px 2px 0 #8d8899 !important;
+  --shadow: 4px 4px 0 #8d8899 !important;
+  --shadow-md: 5px 5px 0 #8d8899 !important;
+  --shadow-lg: 8px 8px 0 #8d8899 !important;
+
+  --ink: #3f3f4c;
+  --comic-shadow: #8d8899;
+  --paper-dot: rgba(63, 63, 76, 0.06);
+  --font-display: 'Baloo 2', 'Noto Sans', sans-serif;
+}
+
+/* ═══════════════════════════════════════════
+   2. THEME TOKENS — dark (night comic print)
+   doc-viewer only sets data-theme="dark" (light = attribute removed),
+   so this block covers explicit dark toggle; the @media block below
+   mirrors it for OS-level dark preference.
+   ═══════════════════════════════════════════ */
+[data-theme="dark"] {
+  --bg: #191922 !important;
+  --bg-secondary: #23232e !important;
+  --bg-card: #23232e !important;
+  --bg-code: #1c1c26 !important;
+  --bg-code-header: #2a2a36 !important;
+  --text: #e9e4d6 !important;
+  --text-secondary: #b0aa9c !important;
+  --text-muted: #837e71 !important;
+  --accent: #e8887c !important;
+  --accent-soft: #45352f !important;
+  --accent-hover: #f0a094 !important;
+  --accent-glow: rgba(232, 136, 124, 0.14) !important;
+  --border: #b3ac9c !important;
+  --border-light: #3a3a48 !important;
+  --shadow-sm: 2px 2px 0 #0d0d13 !important;
+  --shadow: 4px 4px 0 #0d0d13 !important;
+  --shadow-md: 5px 5px 0 #0d0d13 !important;
+  --shadow-lg: 8px 8px 0 #0d0d13 !important;
+
+  --ink: #b3ac9c;
+  --comic-shadow: #0d0d13;
+  --paper-dot: rgba(233, 228, 214, 0.05);
+  --font-display: 'Baloo 2', 'Noto Sans', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191922;
+    --bg-secondary: #23232e;
+    --bg-card: #23232e;
+    --bg-code: #1c1c26;
+    --bg-code-header: #2a2a36;
+    --text: #e9e4d6;
+    --text-secondary: #b0aa9c;
+    --text-muted: #837e71;
+    --accent: #e8887c;
+    --accent-soft: #45352f;
+    --accent-hover: #f0a094;
+    --accent-glow: rgba(232, 136, 124, 0.14);
+    --border: #b3ac9c;
+    --border-light: #3a3a48;
+    --shadow-sm: 2px 2px 0 #0d0d13;
+    --shadow: 4px 4px 0 #0d0d13;
+    --shadow-md: 5px 5px 0 #0d0d13;
+    --shadow-lg: 8px 8px 0 #0d0d13;
+
+    --ink: #b3ac9c;
+    --comic-shadow: #0d0d13;
+    --paper-dot: rgba(233, 228, 214, 0.05);
+    --font-display: 'Baloo 2', 'Noto Sans', sans-serif;
+  }
+}
+
+/* ═══════════════════════════════════════════
+   3. BODY — halftone dot paper
+   ═══════════════════════════════════════════ */
+body {
+  background-color: var(--bg) !important;
+  background-image:
+    radial-gradient(circle, var(--paper-dot) 1.4px, transparent 1.5px),
+    radial-gradient(circle, var(--paper-dot) 1.4px, transparent 1.5px);
+  background-size: 22px 22px;
+  background-position: 0 0, 11px 11px;
+}
+
+/* ═══════════════════════════════════════════
+   4. READER TOP BAR (reader-header.css classes)
+   ═══════════════════════════════════════════ */
+.reader-header {
+  background: var(--bg-card) !important;
+  backdrop-filter: none;
+  border-bottom: 2px solid var(--border) !important;
+  height: 60px;
+  padding: 0 20px;
+  transition: height var(--transition), border var(--transition),
+              border-radius var(--transition), box-shadow var(--transition),
+              margin var(--transition), width var(--transition),
+              max-width var(--transition), padding var(--transition),
+              top var(--transition);
+}
+
+/* Sticky state (JS toggles .scrolled on #readerView) — comic panel
+   that "pops" into a floating card with a hard ink shadow. */
+#readerView.scrolled .reader-header {
+  border: 2px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 4px 4px 0 var(--comic-shadow) !important;
+  margin: 8px auto !important;
+  /* Stay aligned with the content column (--reader-width) */
+  width: calc(min(var(--reader-width, 1024px), 100%) - 24px) !important;
+  max-width: none !important;
+  height: 52px;
+  top: 3px;
+}
+
+.reader-back-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2.5px 2.5px 0 var(--comic-shadow);
+  transition: transform var(--transition), box-shadow var(--transition),
+              background var(--transition), color var(--transition);
+}
+
+.reader-back-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--ink);
+  box-shadow: 3.5px 3.5px 0 var(--comic-shadow);
+  transform: translate(-1px, -1px);
+}
+
+.reader-back-btn:active {
+  transform: translate(2.5px, 2.5px);   /* pressed: shadow collapses */
+  box-shadow: 0 0 0 var(--comic-shadow);
+}
+
+.reader-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Speech-bubble badge in the reader header (no tail — tight header row) */
+.infobar-badge {
+  background: var(--accent-soft);
+  color: var(--text);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* ═══════════════════════════════════════════
+   5. LIST VIEW — hero, badge, file cards
+   ═══════════════════════════════════════════ */
+.list-view .hero h1 {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 800;
+  text-transform: uppercase;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+
+  /* Kill the inline gradient-clip trick (transparent fill would show
+     text-shadow bleeding through the glyphs) */
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+
+  color: var(--text);
+  /* Layered ink shadows = screen-printed comic logo (softened) */
+  text-shadow:
+    1.5px 1.5px 0 #ffd93d,
+    3px 3px 0 var(--comic-shadow);
+  display: inline-block;
+  transform: rotate(-2deg);
+  position: relative;
+}
+
+/* "Burst" zigzag underline under the title */
+.list-view .hero h1::after {
+  content: '';
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  bottom: -12px;
+  height: 10px;
+  background: var(--accent-soft);
+  clip-path: polygon(
+    0% 100%, 5% 0%, 10% 100%, 15% 0%, 20% 100%, 25% 0%,
+    30% 100%, 35% 0%, 40% 100%, 45% 0%, 50% 100%, 55% 0%,
+    60% 100%, 65% 0%, 70% 100%, 75% 0%, 80% 100%, 85% 0%,
+    90% 100%, 95% 0%, 100% 100%
+  );
+}
+
+/* Speech-bubble count badge */
+.list-view .file-count {
+  position: relative;
+  background: var(--accent-soft);
+  color: var(--text);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  padding: 6px 18px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 22px;               /* room for the tail */
+}
+
+.list-view .file-count::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: 20px;
+  width: 10px;
+  height: 10px;
+  background: var(--accent-soft);
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: rotate(45deg) skewX(-8deg);
+}
+
+/* File cards — comic panels (same treatment as index.html cards) */
+.file-card {
+  border: 2px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 4px 4px 0 var(--comic-shadow) !important;
+  transition: transform var(--transition), box-shadow var(--transition),
+              border-color var(--transition);
+}
+
+.file-card::before {
+  background: var(--accent);
+  width: 6px;
+}
+
+.file-card:hover {
+  transform: translate(-2px, -2px) rotate(-0.4deg);
+  box-shadow: 7px 7px 0 var(--comic-shadow) !important;
+  border-color: var(--border) !important;
+}
+
+.file-card:hover::before { transform: scaleY(1); }
+
+.file-card:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--comic-shadow) !important;
+}
+
+.file-card .card-icon {
+  background: var(--accent-soft);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 1.5px 1.5px 0 var(--comic-shadow);
+}
+
+.file-card .card-title {
+  font-weight: 700;
+}
+
+.grid.list-mode .file-card {
+  border-width: 2px;
+  box-shadow: 3px 3px 0 var(--comic-shadow) !important;
+}
+
+/* ═══════════════════════════════════════════
+   6. READER — doc card as comic panel
+   (reading content keeps clean typography)
+   ═══════════════════════════════════════════ */
+.doc-card {
+  border: 2px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 8px 8px 0 var(--comic-shadow) !important;
+}
+
+/* Code blocks — ink panel with header strip */
+.md-body .code-block {
+  border: 2px solid var(--ink) !important;
+  box-shadow: 3px 3px 0 var(--comic-shadow);
+}
+
+.md-body .code-header {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-bottom: 2px solid var(--ink);
+  font-weight: 700;
+}
+
+.md-body .copy-btn {
+  font-weight: 700;
+  border: 2px solid var(--ink);
+  color: var(--text-secondary);
+}
+
+.md-body .copy-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Inline code — ink outline (NOT <pre>/<code> inside code blocks) */
+.md-body :not(pre) > code {
+  border: 1.5px solid var(--border-light) !important;
+}
+
+/* Blockquote — comic callout */
+.md-body blockquote {
+  border: 2px solid var(--ink);
+  border-left: 5px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent-soft);
+}
+
+/* Tables — ink panel */
+.md-body .table-wrapper {
+  border: 2px solid var(--ink) !important;
+  box-shadow: 3px 3px 0 var(--comic-shadow);
+}
+
+.md-body th {
+  background: var(--accent-soft);
+  border-bottom: 2px solid var(--ink);
+}
+
+/* TOC modal — comic panel */
+.toc-modal {
+  background: var(--bg-card) !important;
+  border: 2px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 8px 8px 0 var(--comic-shadow) !important;
+}
+
+.toc-header {
+  border-bottom: 2px solid var(--border) !important;
+}
+
+.toc-header h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.toc-list a {
+  font-weight: 600;
+}
+
+.toc-list a:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Scroll-to-top — comic push-button */
+.scroll-top {
+  background: var(--bg-card) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 50%;
+  box-shadow: 3px 3px 0 var(--comic-shadow) !important;
+  color: var(--text-secondary);
+  font-weight: 800;
+}
+
+.scroll-top:hover {
+  color: var(--accent);
+  border-color: var(--accent) !important;
+  box-shadow: 4px 4px 0 var(--comic-shadow) !important;
+  transform: translate(-1px, -1px);
+}
+
+.scroll-top:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--comic-shadow) !important;
+}
+
+/* Loading / error states — display font */
+.loading p,
+.error-state h2 {
+  font-family: var(--font-display);
+}
+
+/* ═══════════════════════════════════════════
+   7. SCROLLBAR — chunky ink thumb
+   ═══════════════════════════════════════════ */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 5px;
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* ═══════════════════════════════════════════
+   8. RESPONSIVE (≤ 640px)
+   ═══════════════════════════════════════════ */
+@media (max-width: 640px) {
+  .list-view .hero h1 {
+    font-size: 28px;
+    transform: rotate(-1.5deg);
+  }
+  .list-view .hero h1::after { height: 8px; bottom: -10px; }
+
+  .file-card {
+    box-shadow: 3px 3px 0 var(--comic-shadow) !important;
+  }
+  .file-card:hover {
+    box-shadow: 4px 4px 0 var(--comic-shadow) !important;
+    transform: translate(-1px, -1px);
+  }
+
+  .doc-card {
+    box-shadow: 4px 4px 0 var(--comic-shadow) !important;
+  }
+}
