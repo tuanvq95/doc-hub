@@ -1030,3 +1030,381 @@ body.toc-open {
 <link rel="stylesheet" href="assets/css/doc-viewer-comic.css">
 </head>
 <body>
+
+<!-- ═══════════ TOC Modal ═══════════ -->
+<div class="toc-overlay" id="tocOverlay" onclick="closeTOC()">
+  <div class="toc-modal" id="tocModal">
+    <div class="toc-header">
+      <h3>Mục lục</h3>
+      <button class="toc-close" onclick="closeTOC()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="toc-body" id="tocBody"></div>
+  </div>
+</div>
+
+<!-- ═══════════ List View ═══════════ -->
+<main class="view active" id="listView">
+  <div class="list-view">
+    <div class="hero">
+      <div class="file-count" id="fileCount">
+        <span>📄</span>
+        <span id="countNum">0 tài liệu</span>
+      </div>
+      <h1>Tài liệu Markdown</h1>
+      <p>Chọn một tài liệu để xem nội dung</p>
+    </div>
+    <div class="grid" id="fileGrid"></div>
+    <div class="empty-state" id="emptyState" style="display:none;">
+      <div class="empty-icon">📂</div>
+      <p>Chưa có file Markdown nào</p>
+      <p class="hint">Thêm file <code>.md</code> vào folder <code>docs/md/</code> để hiển thị ở đây</p>
+    </div>
+  </div>
+</main>
+
+<!-- ═══════════ Reader View ═══════════ -->
+<main class="view" id="readerView">
+  <!-- Header — luôn full-width, độc lập với content -->
+  <div class="reader-header">
+    <button class="reader-back-btn" id="backBtn" onclick="goBack()" title="Quay lại danh sách" aria-label="Quay lại danh sách tài liệu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      <span>Danh sách</span>
+    </button>
+    <div class="reader-title-group">
+      <span class="reader-title" id="readerTitle"></span>
+      <span class="reader-meta" id="readerMeta"></span>
+    </div>
+    <div class="reader-header-actions">
+      <button class="reader-action-btn" onclick="toggleTOC()" title="Mục lục" aria-label="Mở mục lục tài liệu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+        </svg>
+      </button>
+      <button class="reader-action-btn" id="themeBtn" onclick="cycleTheme()" title="Đổi giao diện" aria-label="Đổi giao diện sáng/tối">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </button>
+      <button class="reader-action-btn" id="widthToggleBtn" onclick="toggleWidth()" title="Thu/Mở rộng content" aria-label="Thu gọn hoặc mở rộng nội dung" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <!-- Content — bị thu/mở khi nhấn button -->
+  <div class="reader-view">
+    <div class="reader-content" id="readerContent">
+      <div class="doc-card">
+        <div id="readerHeader"></div>
+        <div id="readerBody"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Scroll to top button -->
+<button class="scroll-top" id="scrollTopBtn" title="Trở về đầu trang" onclick="scrollToTop()">↑</button>
+
+<script>
+// ═══════════════════════════════════════════
+// Config
+// ═══════════════════════════════════════════
+const MD_FOLDER = 'docs/md/';
+// Any relative .md path under the server root (folders are configurable in index.html)
+function isMdTarget(t) {
+  return !!t && /\.md$/i.test(t) && !/^([a-z][a-z0-9+.-]*:|\/|\\)/i.test(t) && !/(^|[\\/])\.\.([\\/]|$)/.test(t);
+}
+
+// ═══════════════════════════════════════════
+// marked.js setup
+// ═══════════════════════════════════════════
+marked.setOptions({
+  gfm: true,
+  breaks: false,
+  headerIds: true,
+  mangle: false,
+  highlight: function(code, lang) {
+    if (lang && hljs.getLanguage(lang)) {
+      try { return hljs.highlight(code, { language: lang }).value; } catch (e) {}
+    }
+    return hljs.highlightAuto(code).value;
+  }
+});
+
+// ═══════════════════════════════════════════
+// DOM refs
+// ═══════════════════════════════════════════
+const listView      = document.getElementById('listView');
+const readerView    = document.getElementById('readerView');
+const readerViewEl  = document.getElementById('readerView');
+const fileGrid      = document.getElementById('fileGrid');
+const countNum      = document.getElementById('countNum');
+const emptyState    = document.getElementById('emptyState');
+const readerHeader  = document.getElementById('readerHeader');
+const readerBody    = document.getElementById('readerBody');
+const readerTitle   = document.getElementById('readerTitle');
+const readerMeta    = document.getElementById('readerMeta');
+const backBtn       = document.getElementById('backBtn');
+const scrollTopBtn  = document.getElementById('scrollTopBtn');
+const themeBtn      = document.getElementById('themeBtn');
+const themeIcon     = document.getElementById('themeIcon');
+
+// ═══════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════
+function displayName(filename) {
+  return filename
+    .replace(MD_FOLDER, '')
+    .replace(/\.md$/i, '')
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function cardIcon(name) {
+  const lower = name.toLowerCase();
+  if (/config|tool|setting/i.test(lower)) return '⚙️';
+  if (/handbook|guide|implement/i.test(lower)) return '📘';
+  if (/script|code|api/i.test(lower)) return '📜';
+  if (/feature|spec/i.test(lower)) return '✨';
+  if (/plan|summary|report/i.test(lower)) return '📊';
+  if (/readme|note|intro/i.test(lower)) return '📄';
+  if (/test/i.test(lower)) return '🧪';
+  if (/security|auth|login/i.test(lower)) return '🔒';
+  if (/execution|flow/i.test(lower)) return '🔄';
+  if (/phase/i.test(lower)) return '🚀';
+  return '📎';
+}
+
+function formatDate(filename) {
+  const match = filename.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) {
+    const d = new Date(match[1] + 'T00:00:00');
+    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  return '';
+}
+
+// Estimate reading time (200 words per minute)
+function estimateReadingTime(text) {
+  const words = text.trim().split(/\s+/).length;
+  const minutes = Math.ceil(words / 200);
+  return minutes < 1 ? '< 1 phút' : `${minutes} phút`;
+}
+
+// ═══════════════════════════════════════════
+// Render markdown with code headers
+// ═══════════════════════════════════════════
+function renderMarkdown(md) {
+  const html = marked.parse(md);
+
+  // Wrap <pre> blocks with language label + copy button.
+  // Matches BOTH language-tagged and plain (no-language) code blocks so
+  // every code block gets the same .code-block panel treatment.
+  return html.replace(/<pre><code(?: class="language-(\w+)")?>([\s\S]*?)<\/code><\/pre>/g, function(match, lang, code) {
+    const langLabel = lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : 'Code';
+    const langClass = lang ? ' class="language-' + lang + '"' : '';
+    return `
+      <div class="code-block">
+        <div class="code-header">
+          <span>${langLabel}</span>
+          <button class="copy-btn" data-code="${encodeURIComponent(code)}" title="Copy">Copy</button>
+        </div>
+        <pre><code${langClass}>${code}</code></pre>
+      </div>
+    `.trim();
+  });
+}
+
+// ═══════════════════════════════════════════
+// View switching
+// ═══════════════════════════════════════════
+function showList() {
+  listView.classList.add('active');
+  readerView.classList.remove('active');
+  backBtn.style.display = 'none';
+  document.body.classList.remove('reader-active');
+  window.location.hash = '';
+  window.scrollTo(0, 0);
+}
+
+function showReader() {
+  listView.classList.remove('active');
+  readerView.classList.add('active');
+  backBtn.style.display = 'inline-flex';
+  document.body.classList.add('reader-active');
+  window.scrollTo(0, 0);
+}
+
+function goBack() {
+  window.location.href = 'index.html';
+}
+
+// ═══════════════════════════════════════════
+// TOC (Table of Contents)
+// ═══════════════════════════════════════════
+let currentRawMd = '';
+
+// Build TOC from the rendered DOM — IDs guaranteed to match
+function buildTOC() {
+  const mdBody = document.querySelector('.md-body');
+  if (!mdBody) { console.warn('buildTOC: .md-body not found'); return []; }
+  const headingEls = mdBody.querySelectorAll('h1, h2, h3, h4, h5, h6');
+  console.log('buildTOC: found', headingEls.length, 'headings');
+  const headings = [];
+  headingEls.forEach((h) => {
+    const id = h.getAttribute('id');
+    console.log('  heading:', h.tagName, '| id:', id, '| text:', h.textContent.substring(0, 50));
+    if (id) {
+      const text = h.textContent.replace(/\{[^}]*\}$/g, '').trim();
+      headings.push({ level: parseInt(h.tagName.charAt(1)), text, id });
+    }
+  });
+  console.log('buildTOC: total headings with IDs:', headings.length);
+  return headings;
+}
+
+function renderTOC(headings) {
+  const tocBody = document.getElementById('tocBody');
+  if (headings.length === 0) {
+    tocBody.innerHTML = '<div class="toc-empty">Không có mục lục — file chưa có heading</div>';
+    return;
+  }
+
+  let html = '<ul class="toc-list">';
+  headings.forEach(h => {
+    html += `<li class="toc-h${h.level}"><a href="#${h.id}" onclick="navigateToTOC(event, '${h.id}')"><span class="toc-dot"></span>${h.text}</a></li>`;
+  });
+  html += '</ul>';
+  tocBody.innerHTML = html;
+}
+
+function navigateToTOC(e, id) {
+  e.preventDefault();
+  closeTOC();
+  console.log('navigateToTOC: looking for id:', id);
+  setTimeout(() => {
+    const el = document.getElementById(id);
+    console.log('navigateToTOC: element found:', !!el);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.style.transition = 'box-shadow 0.3s';
+      el.style.boxShadow = `0 0 0 3px var(--accent-glow)`;
+      setTimeout(() => { el.style.boxShadow = ''; }, 1500);
+    } else {
+      // Fallback: use location.hash
+      console.warn('Element not found by ID, trying location.hash');
+      window.location.hash = id;
+    }
+  }, 200);
+}
+
+function toggleTOC() {
+  const overlay = document.getElementById('tocOverlay');
+  const modal = document.getElementById('tocModal');
+  overlay.classList.toggle('open');
+  modal.classList.toggle('open');
+  document.body.classList.toggle('toc-open');
+}
+
+function closeTOC() {
+  const overlay = document.getElementById('tocOverlay');
+  const modal = document.getElementById('tocModal');
+  overlay.classList.remove('open');
+  modal.classList.remove('open');
+  document.body.classList.remove('toc-open');
+}
+
+// ═══════════════════════════════════════════
+// View mode toggle (grid ↔ list)
+// ═══════════════════════════════════════════
+let viewMode = localStorage.getItem('viewer-view-mode') || 'grid';
+
+function applyViewMode(mode) {
+  viewMode = mode;
+  localStorage.setItem('viewer-view-mode', mode);
+  const gridEl = document.getElementById('fileGrid');
+  gridEl.classList.toggle('list-mode', mode === 'list');
+}
+
+// ═══════════════════════════════════════════
+// Theme toggle (light/dark)
+// ═══════════════════════════════════════════
+let currentTheme = localStorage.getItem('viewer-theme') === 'dark' ? 'dark' : 'light';
+
+function applyTheme(theme) {
+  theme = theme === 'dark' ? 'dark' : 'light';
+  currentTheme = theme;
+  localStorage.setItem('viewer-theme', theme);
+
+  if (theme === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.getElementById('hljs-light').disabled = true;
+    document.getElementById('hljs-dark').disabled = false;
+    themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+    document.getElementById('hljs-light').disabled = false;
+    document.getElementById('hljs-dark').disabled = true;
+    themeIcon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+  }
+}
+
+function cycleTheme() {
+  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+}
+
+// ═══════════════════════════════════════════
+// Content width toggle (single button)
+// ═══════════════════════════════════════════
+const NARROW_WIDTH = 1024;   // px — narrow width
+let isWide = localStorage.getItem('viewer-width') === 'wide';
+
+function applyWidth() {
+  // Header & content share the same column width via --reader-width
+  document.documentElement.style.setProperty(
+    '--reader-width',
+    isWide ? '80%' : NARROW_WIDTH + 'px'
+  );
+  const btn = document.getElementById('widthToggleBtn');
+  if (btn) btn.setAttribute('aria-pressed', isWide ? 'true' : 'false');
+  localStorage.setItem('viewer-width', isWide ? 'wide' : 'narrow');
+}
+
+function toggleWidth() {
+  isWide = !isWide;
+  applyWidth();
+}
+
+// ═══════════════════════════════════════════
+// Sticky header on scroll
+// ═══════════════════════════════════════════
+function updateStickyHeader() {
+  if (readerViewEl) {
+    if (window.scrollY > 80) {
+      readerViewEl.classList.add('scrolled');
+    } else {
+      readerViewEl.classList.remove('scrolled');
+    }
+  }
+}
+window.addEventListener('scroll', updateStickyHeader, { passive: true });
+window.addEventListener('resize', updateStickyHeader, { passive: true });
+
+// ═══════════════════════════════════════════
+// Scroll to top
+// ═══════════════════════════════════════════
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Show/hide scroll-to-top button
+window.addEventListener('scroll', function() {
+  if (window.scrollY > 300) {
+    scrollTopBtn.classList.add('visible');
+  } else {
+    scrollTopBtn.classList.remove('visible');
+  }
+}, { passive: true });
