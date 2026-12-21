@@ -2340,3 +2340,217 @@ function createCard(f, i, onOpen, openHref, fallbackMeta) {
 
   return card;
 }
+
+// ═══════════════════════════════════════════
+// View toggle (grid ⇄ list) — global for all sections
+// ═══════════════════════════════════════════
+const VIEW_KEY = 'doc-hub-view-v1';
+const VIEW_MODES = {
+  grid: {
+    label: 'Lưới',
+    icon: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'
+  },
+  list: {
+    label: 'Danh sách',
+    icon: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>'
+  }
+};
+const VIEW_ORDER = ['grid', 'list'];
+
+let viewMode = 'grid';
+try {
+  const saved = localStorage.getItem(VIEW_KEY);
+  if (VIEW_MODES[saved]) viewMode = saved;
+} catch (e) { /* ignore */ }
+
+function updateViewButton() {
+  const btn = document.getElementById('viewToggleBtn');
+  document.getElementById('viewIcon').innerHTML = VIEW_MODES[viewMode].icon;
+  const next = VIEW_MODES[VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length]].label;
+  const text = 'Chế độ xem: ' + VIEW_MODES[viewMode].label + ' (bấm để chuyển sang ' + next + ')';
+  btn.title = text;
+  btn.setAttribute('aria-label', text);
+}
+
+function toggleView() {
+  viewMode = VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length];
+  try { localStorage.setItem(VIEW_KEY, viewMode); } catch (e) { /* ignore */ }
+  updateViewButton();
+  document.querySelectorAll('.folder-section').forEach(applyViewToSection);
+}
+
+updateViewButton();
+
+// ═══════════════════════════════════════════
+// Open HTML file — inline reader view (iframe)
+// ═══════════════════════════════════════════
+function openHTMLFile(file) {
+  const readerView = document.getElementById('readerView');
+  const readerTitle = document.getElementById('readerTitle');
+  const contentFrame = document.getElementById('contentFrame');
+  const readerLoading = document.getElementById('readerLoading');
+  const backBtn = document.getElementById('readerBackBtn');
+
+  if (readerTitle) readerTitle.textContent = file.display;
+  if (readerLoading) readerLoading.classList.remove('hidden');
+  if (contentFrame) contentFrame.src = file.href;
+  if (readerView) readerView.classList.add('active');
+  document.body.style.overflow = 'hidden';
+
+  // Move focus to the back button for keyboard/screen-reader users
+  if (backBtn) {
+    try { backBtn.focus({ preventScroll: true }); } catch (e) { backBtn.focus(); }
+  }
+}
+
+function hideLoading() {
+  const readerLoading = document.getElementById('readerLoading');
+  if (readerLoading) readerLoading.classList.add('hidden');
+}
+
+function closeReader() {
+  const readerView = document.getElementById('readerView');
+  const contentFrame = document.getElementById('contentFrame');
+  const readerLoading = document.getElementById('readerLoading');
+  if (readerView) readerView.classList.remove('active');
+  if (contentFrame) contentFrame.src = '';
+  if (readerLoading) readerLoading.classList.remove('hidden');
+  document.body.style.overflow = '';
+
+  // Restore focus to the card that opened the reader (if it still exists)
+  if (lastFocusedCard && document.body.contains(lastFocusedCard)) {
+    try { lastFocusedCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+}
+
+// ESC closes the reader when it is open
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const readerView = document.getElementById('readerView');
+    if (readerView && readerView.classList.contains('active')) {
+      closeReader();
+    }
+  }
+});
+
+// ═══════════════════════════════════════════
+// Open MD file via doc-viewer.html
+// ═══════════════════════════════════════════
+function openMDFile(file) {
+  window.location.href = file.viewerHref;
+}
+
+// ═══════════════════════════════════════════
+// Search / live filter
+// ═══════════════════════════════════════════
+function applySearch() {
+  const input = document.getElementById('searchInput');
+  const query = input && typeof input.value === 'string' ? input.value.trim().toLowerCase() : '';
+
+  document.querySelectorAll('.folder-section').forEach((s) => {
+    const cards = s.querySelectorAll('.grid .card');
+    const empty = s.querySelector('.sec-empty');
+    const noResults = s.querySelector('.sec-noresults');
+    let visible = 0;
+
+    cards.forEach((card) => {
+      const match = !query || (card.dataset.search || '').indexOf(query) !== -1;
+      card.style.display = match ? '' : 'none';
+      if (match) visible++;
+    });
+
+    const hasFiles = cards.length > 0;
+    if (noResults) noResults.style.display = (!!query && hasFiles && visible === 0) ? 'block' : 'none';
+    // Error/empty messages are managed by loadFolderFiles; only hide them once cards exist
+    if (empty && hasFiles) empty.style.display = 'none';
+  });
+}
+
+function initSearch() {
+  const input = document.getElementById('searchInput');
+  const clearBtn = document.getElementById('searchClear');
+  if (!input) return;
+
+  input.addEventListener('input', () => {
+    if (clearBtn) clearBtn.style.display = input.value ? 'flex' : 'none';
+    applySearch();
+  });
+
+  // Esc in the input clears the search
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && input.value) {
+      e.stopPropagation();
+      input.value = '';
+      if (clearBtn) clearBtn.style.display = 'none';
+      applySearch();
+    }
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      input.value = '';
+      clearBtn.style.display = 'none';
+      applySearch();
+      input.focus();
+    });
+  }
+}
+
+// ═══════════════════════════════════════════
+// Theme toggle
+// ═══════════════════════════════════════════
+let currentTheme = localStorage.getItem('index-theme') === 'dark' ? 'dark' : 'light';
+
+function applyTheme(theme) {
+  theme = theme === 'dark' ? 'dark' : 'light';
+  currentTheme = theme;
+  localStorage.setItem('index-theme', theme);
+
+  const icon = document.getElementById('themeIcon');
+
+  if (theme === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  } else {
+    document.documentElement.setAttribute('data-theme', 'light');
+    icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+  }
+}
+
+function toggleTheme() {
+  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+}
+
+// ═══════════════════════════════════════════
+// Header scroll animation
+// ═══════════════════════════════════════════
+(function initHeaderScroll() {
+  const header = document.querySelector('.header');
+  if (!header) return;
+  let ticking = false;
+  function update() {
+    header.classList.toggle('scrolled', window.scrollY > 12);
+    ticking = false;
+  }
+  window.addEventListener('scroll', function() {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(update);
+    }
+  }, { passive: true });
+  update();
+})();
+
+// ═══════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════
+applyTheme(currentTheme);
+initSearch();
+initIconPicker();
+// First paint uses the per-browser folder list; the shared list from the
+// server arrives a moment later (refreshSharedFolders on DOMContentLoaded)
+// and re-renders.
+loadFileList();
+</script>
+</body>
+</html>
