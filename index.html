@@ -747,3 +747,413 @@ body {
   visibility: hidden;
 }
 .settings-panel.open { transform: translateX(0); visibility: visible; }
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--accent-soft);
+}
+.settings-header h2 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.settings-close {
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  cursor: pointer;
+}
+.settings-close:hover { color: var(--accent); }
+.settings-close:active { transform: translate(2px, 2px); box-shadow: none; }
+
+.settings-hint {
+  padding: 12px 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  border-bottom: 1px dashed var(--border);
+}
+
+.folder-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.folder-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--bg);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+}
+.folder-item.dragging { opacity: 0.4; }
+.folder-item.drag-over { border-color: var(--accent); box-shadow: 0 -4px 0 var(--accent); }
+.folder-item.drag-after { border-color: var(--accent); box-shadow: 0 4px 0 var(--accent); }
+
+.folder-row { display: flex; align-items: center; gap: 8px; }
+
+.drag-handle {
+  flex-shrink: 0;
+  width: 22px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--text-muted);
+  cursor: grab;
+  user-select: none;
+}
+.drag-handle:active { cursor: grabbing; }
+
+.folder-icon-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  font-size: 20px;
+  background: var(--accent-soft);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.folder-icon-btn:hover { border-color: var(--accent); }
+
+.folder-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--border-light);
+  border-radius: 6px;
+  outline: none;
+}
+.folder-input:hover { border-color: var(--border); }
+.folder-input:focus { border-color: var(--accent); }
+.folder-input.path {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 9px;
+  font-weight: 400;
+  font-size: 12px;
+  font-family: Consolas, monospace;
+}
+.folder-input[readonly] {
+  cursor: default;
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+  text-overflow: ellipsis;
+}
+.folder-input[readonly]:hover,
+.folder-input[readonly]:focus { border-color: var(--border-light); }
+
+.folder-sync-btn {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.folder-sync-btn:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
+.folder-sync-btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+.folder-sync-btn:disabled { opacity: 0.7; cursor: progress; }
+
+.folder-msg {
+  margin: -2px 0 0 76px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+.folder-msg[hidden] { display: none; }
+.folder-msg[data-kind="error"] { color: var(--accent); font-weight: 600; }
+.folder-msg[data-kind="ok"] { color: var(--text-secondary); }
+
+.folder-del {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.folder-del:hover { color: var(--accent); border-color: var(--accent); }
+
+.folder-meta { display: flex; align-items: center; gap: 8px; }
+.folder-meta label { width: 68px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+.folder-meta select {
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px solid var(--border-light);
+  border-radius: 6px;
+}
+
+.settings-add-btn {
+  margin: 0 18px 18px;
+  padding: 10px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2px dashed var(--ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.settings-add-btn:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+.icon-picker {
+  position: fixed;
+  z-index: 320;
+  width: 288px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 4px 4px 0 var(--comic-shadow);
+}
+.icon-picker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.icon-picker-grid button {
+  height: 32px;
+  font-size: 18px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.icon-picker-grid button:hover { background: var(--accent-soft); border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="inner">
+    <button class="brand" onclick="location.reload()" title="Tải lại danh sách" aria-label="Tài liệu — tải lại trang">
+      <span class="brand-icon">📄</span>
+      <span class="brand-text">
+        <span class="brand-name">Tài liệu</span>
+        <span class="brand-sub">Thư viện số</span>
+      </span>
+    </button>
+    <nav class="header-actions" aria-label="Công cụ hiển thị">
+      <button class="action-btn" id="viewToggleBtn" onclick="toggleView()" title="Đổi chế độ hiển thị" aria-label="Đổi chế độ hiển thị">
+        <svg id="viewIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7"/>
+          <rect x="14" y="3" width="7" height="7"/>
+          <rect x="3" y="14" width="7" height="7"/>
+          <rect x="14" y="14" width="7" height="7"/>
+        </svg>
+      </button>
+      <button class="action-btn" id="themeBtn" onclick="toggleTheme()" title="Đổi giao diện" aria-label="Đổi giao diện sáng/tối">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </button>
+      <button class="action-btn" id="settingsBtn" onclick="toggleSettings()" title="Cài đặt thư mục tài liệu" aria-label="Mở cài đặt thư mục tài liệu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<!-- Main -->
+<main class="container">
+  <!-- Search -->
+  <div class="search-box" role="search">
+    <span class="search-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+    </span>
+    <input type="search" class="search-input" id="searchInput" placeholder="Tìm kiếm tài liệu..." aria-label="Tìm kiếm tài liệu" autocomplete="off">
+    <button type="button" class="search-clear" id="searchClear" aria-label="Xóa tìm kiếm" title="Xóa tìm kiếm" style="display:none;">×</button>
+  </div>
+
+  <!-- Dynamic folder sections (rendered from folder config) -->
+  <div id="sectionsContainer"></div>
+</main>
+
+<!-- Reader view (HTML file inline) -->
+<div class="reader-view" id="readerView">
+  <div class="reader-header">
+    <button class="reader-back-btn" id="readerBackBtn" onclick="closeReader()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+      </svg>
+      <span>Danh sách</span>
+    </button>
+    <span class="reader-title" id="readerTitle"></span>
+    <span class="infobar-badge">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+      </svg>
+      HTML Document
+    </span>
+  </div>
+  <div class="reader-body">
+    <div class="reader-card">
+      <div class="reader-card-toolbar">
+        <span class="reader-dot red"></span>
+        <span class="reader-dot yellow"></span>
+        <span class="reader-dot green"></span>
+      </div>
+      <div class="reader-loading" id="readerLoading">
+        <div class="loading-spinner"></div>
+        <p>Đang tải tài liệu...</p>
+      </div>
+      <iframe class="reader-iframe" id="contentFrame" onload="hideLoading()"></iframe>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ Settings drawer (folder configuration) ═══ -->
+<div class="settings-overlay" id="settingsOverlay" onclick="closeSettings()"></div>
+<aside class="settings-panel" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="settings-header">
+    <h2 id="settingsTitle">⚙️ Cài đặt thư mục</h2>
+    <button class="settings-close" onclick="closeSettings()" aria-label="Đóng cài đặt" title="Đóng (Esc)">×</button>
+  </div>
+  <p class="settings-hint">
+    Kéo <strong>☰</strong> để sắp xếp. Thư mục ngoài server chỉ dùng được trên máy chạy server.
+  </p>
+  <div class="folder-list" id="folderList"></div>
+  <button class="settings-add-btn" id="addFolderBtn" onclick="addFolder()">＋ Thêm folder</button>
+</aside>
+
+<!-- Icon picker popup -->
+<div class="icon-picker" id="iconPicker" style="display:none;">
+  <div class="icon-picker-grid" id="iconPickerGrid"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════
+function displayName(filename) {
+  return decodeURIComponent(filename)
+    .replace(/\.html$/i, '')
+    .replace(/\.md$/i, '')
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function cardIcon(name) {
+  const lower = name.toLowerCase();
+  if (/config|tool|setting/i.test(lower)) return '⚙️';
+  if (/handbook|guide|implement/i.test(lower)) return '📘';
+  if (/script|code|api/i.test(lower)) return '📜';
+  if (/feature|spec/i.test(lower)) return '✨';
+  if (/plan|summary|report/i.test(lower)) return '📊';
+  if (/readme|note|intro/i.test(lower)) return '📄';
+  if (/test/i.test(lower)) return '🧪';
+  if (/security|auth|login/i.test(lower)) return '🔒';
+  if (/phase|execution|flow/i.test(lower)) return '🚀';
+  return '📎';
+}
+
+function formatDate(filename) {
+  const match = filename.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) {
+    const d = new Date(match[1] + 'T00:00:00');
+    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  return '';
+}
+
+// ═══════════════════════════════════════════
+// Folder configuration (replaces the hardcoded docs/ and docs/md/)
+// ═══════════════════════════════════════════
+const FOLDERS_KEY = 'doc-hub-folders-v1';
+
+const DEFAULT_FOLDERS = [
+  { id: 'html', name: 'Tài liệu HTML',     icon: '📄', path: 'docs/',    type: 'html' },
+  { id: 'md',   name: 'Tài liệu Markdown', icon: '📝', path: 'docs/md/', type: 'md' }
+];
+
+const ICON_CHOICES = [
+  '📄','📝','📘','📗','📕','📙','📚','📖','📓','📒','📑','🗒️','🗂️','📁','📂','🗃️',
+  '📊','📈','📋','📌','📎','🔖','🏷️','✏️','🖊️','📐','🧾','📰','🗞️','📜','💼','🗄️',
+  '⚙️','🛠️','🔧','💻','🖥️','🧪','🔬','🧩','🔒','🔑','🛡️','🚀','✨','⭐','🔥','💡',
+  '🎯','🏠','👥','🌐','☁️','🎨','🎬','🎵','📷','🧠','❤️','✅','⚠️','🐛','📦','🎓'
+];
+
+function normalizePath(p) {
+  p = String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  if (p && !p.endsWith('/')) p += '/';
+  return p;
+}
+
+function newFolderId() {
+  return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function loadFolders() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FOLDERS_KEY));
+    if (Array.isArray(raw) && raw.length) {
+      return raw
+        .filter(f => f && typeof f === 'object')
+        .map(f => ({
+          id: String(f.id || newFolderId()),
+          name: String(f.name || ''),
+          icon: String(f.icon || '📁'),
+          path: normalizePath(f.path),
+          display: typeof f.display === 'string' ? f.display : '',
+          type: f.type === 'md' ? 'md' : 'html'
+        }));
+    }
+    if (Array.isArray(raw)) return [];
+  } catch (e) { /* fall through to defaults */ }
+  return DEFAULT_FOLDERS.map(f => ({ ...f }));
+}
