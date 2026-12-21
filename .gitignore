@@ -1,0 +1,20 @@
+# Runtime state (tự sinh khi chạy server — không commit)
+server.log
+server.pid
+.manage-state.json
+
+# Tài liệu người dùng (mount qua mounts.json — nằm ngoài thư mục này;
+# nếu bỏ trực tiếp vào docs/ thì bỏ comment các dòng dưới)
+# docs/*
+# !docs/README.txt
+# !docs/md/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editor
+Thumbs.db
+.DS_Store
+*.tmp
+*.bak
