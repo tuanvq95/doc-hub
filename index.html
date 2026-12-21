@@ -1212,3 +1212,421 @@ body {
       <strong>Đặt mật khẩu</strong> — mật khẩu đó sẽ thay cho mặc định và mọi thành viên dùng chung.
     </div>
   </div>
+
+  <div class="settings-body" id="settingsBody" hidden>
+    <details class="pwd-change" id="pwdChange">
+      <summary>🔑 Đổi mật khẩu cài đặt</summary>
+      <div class="pwd-row">
+        <input type="password" id="pwdNewInput" placeholder="Mật khẩu mới" autocomplete="new-password" maxlength="64">
+        <button type="button" onclick="changePassword()">Lưu</button>
+      </div>
+      <div class="folder-msg" id="pwdMsg" role="status" hidden></div>
+    </details>
+
+    <div class="folder-list" id="folderList"></div>
+    <button class="settings-add-btn" id="addFolderBtn" onclick="addFolder()">＋ Thêm folder</button>
+  </div>
+</aside>
+
+<!-- Icon picker popup -->
+<div class="icon-picker" id="iconPicker" style="display:none;">
+  <div class="icon-picker-grid" id="iconPickerGrid"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════
+function displayName(filename) {
+  return decodeURIComponent(filename)
+    .replace(/\.html$/i, '')
+    .replace(/\.md$/i, '')
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function cardIcon(name) {
+  const lower = name.toLowerCase();
+  if (/config|tool|setting/i.test(lower)) return '⚙️';
+  if (/handbook|guide|implement/i.test(lower)) return '📘';
+  if (/script|code|api/i.test(lower)) return '📜';
+  if (/feature|spec/i.test(lower)) return '✨';
+  if (/plan|summary|report/i.test(lower)) return '📊';
+  if (/readme|note|intro/i.test(lower)) return '📄';
+  if (/test/i.test(lower)) return '🧪';
+  if (/security|auth|login/i.test(lower)) return '🔒';
+  if (/phase|execution|flow/i.test(lower)) return '🚀';
+  return '📎';
+}
+
+function formatDate(filename) {
+  const match = filename.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) {
+    const d = new Date(match[1] + 'T00:00:00');
+    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  return '';
+}
+
+// ═══════════════════════════════════════════
+// Folder configuration.
+// Shared folders live on the server (shared-folders.json) so every member of
+// the LAN sees the same list. Per-browser folders (local picker mounts on the
+// server machine) stay in localStorage as a fallback when the server API is
+// unreachable or rejects the password.
+// ═══════════════════════════════════════════
+const FOLDERS_KEY = 'doc-hub-folders-v1';
+const GATE_KEY = 'doc-hub-settings-gate-v1';
+
+const DEFAULT_FOLDERS = [
+  { id: 'html', name: 'Tài liệu HTML',     icon: '📄', path: 'docs/',    type: 'html' },
+  { id: 'md',   name: 'Tài liệu Markdown', icon: '📝', path: 'docs/md/', type: 'md' }
+];
+
+const ICON_CHOICES = [
+  '📄','📝','📘','📗','📕','📙','📚','📖','📓','📒','📑','🗒️','🗂️','📁','📂','🗃️',
+  '📊','📈','📋','📌','📎','🔖','🏷️','✏️','🖊️','📐','🧾','📰','🗞️','📜','💼','🗄️',
+  '⚙️','🛠️','🔧','💻','🖥️','🧪','🔬','🧩','🔒','🔑','🛡️','🚀','✨','⭐','🔥','💡',
+  '🎯','🏠','👥','🌐','☁️','🎨','🎬','🎵','📷','🧠','❤️','✅','⚠️','🐛','📦','🎓'
+];
+
+function normalizePath(p) {
+  p = String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  if (p && !p.endsWith('/')) p += '/';
+  return p;
+}
+
+function newFolderId() {
+  return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function loadFolders() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FOLDERS_KEY));
+    if (Array.isArray(raw) && raw.length) {
+      return raw
+        .filter(f => f && typeof f === 'object')
+        .map(f => ({
+          id: String(f.id || newFolderId()),
+          name: String(f.name || ''),
+          icon: String(f.icon || '📁'),
+          path: normalizePath(f.path),
+          display: typeof f.display === 'string' ? f.display : '',
+          type: f.type === 'md' ? 'md' : 'html',
+          shared: false
+        }));
+    }
+    if (Array.isArray(raw)) return [];
+  } catch (e) { /* fall through to defaults */ }
+  return DEFAULT_FOLDERS.map(f => ({ ...f, shared: false }));
+}
+
+let folders = loadFolders();
+let sharedUnlocked = false; // this tab has the settings password
+let localPickerEnabled = true; // server may disable the local folder picker
+
+function saveFolders() {
+  // Only per-browser folders go to localStorage; shared ones live on the server.
+  try {
+    localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders.filter(f => !f.shared)));
+  } catch (e) { /* ignore */ }
+}
+
+// ── Shared folder sync (server-side, everyone on the LAN sees the same list) ──
+
+async function apiPost(route, payload) {
+  const res = await fetch('api/' + route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+  const data = await res.json();
+  if (!data || typeof data !== 'object') throw new Error('HTTP ' + res.status);
+  return data;
+}
+
+// Loads shared folders from the server. Returns the shared folder list, or
+// null when the server does not support it / is unreachable (fall back to
+// the local-only list without complaining).
+async function loadSharedFolders() {
+  try {
+    const res = await fetch('api/shared-folders');
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.folders)) return null;
+    return data.folders.map(f => ({
+      id: 'sh-' + String(f.id),
+      name: String(f.name || f.id),
+      icon: String(f.icon || '📁'),
+      path: normalizePath(f.path),
+      display: typeof f.display === 'string' ? f.display : '',
+      type: f.type === 'md' ? 'md' : 'html',
+      shared: true
+    }));
+  } catch (e) {
+    return null;
+  }
+}
+
+// Rebuilds folders = local drafts (localStorage) + server-shared list.
+async function refreshSharedFolders() {
+  const shared = await loadSharedFolders();
+  if (shared === null) return;
+  const local = folders.filter(f => !f.shared);
+  folders = local.concat(shared);
+  renderSections();
+  if (isSettingsOpen()) renderFolderList();
+}
+
+function folderTitle(f) {
+  return f.name.trim() || f.path.replace(/\/$/, '').split('/').pop() || 'Folder';
+}
+
+function encPath(p) {
+  return p.split('/').map(encodeURIComponent).join('/');
+}
+
+// ═══════════════════════════════════════════
+// Section rendering (one section per folder)
+// Python HTTP server directory listing: <pre><a href="...">...</a></pre>
+// ═══════════════════════════════════════════
+function sectionEl(id) {
+  return document.getElementById('section-' + id);
+}
+
+function buildSection(f) {
+  const s = document.createElement('section');
+  s.className = 'folder-section';
+  s.id = 'section-' + f.id;
+  s.innerHTML = `
+    <div class="hero">
+      <div class="file-count-badge">
+        <span class="sec-icon"></span>
+        <span class="sec-count">0 tài liệu</span>
+      </div>
+      <h1 class="sec-title"></h1>
+      <p>Chọn một tài liệu để xem nội dung</p>
+    </div>
+    <nav class="crumbs" aria-label="Đường dẫn thư mục" hidden></nav>
+    <div class="grid"></div>
+    <div class="empty-state sec-empty" style="display:none;">
+      <div class="empty-icon">📂</div>
+      <p></p>
+      <p class="hint"></p>
+    </div>
+    <div class="empty-state sec-noresults" style="display:none;">
+      <div class="empty-icon">🔍</div>
+      <p>Không tìm thấy tài liệu</p>
+      <p class="hint">Thử từ khóa khác để tìm tài liệu</p>
+    </div>`;
+  applyViewToSection(s);
+  updateSectionHeader(f, s);
+  return s;
+}
+
+function updateSectionHeader(f, s) {
+  s = s || sectionEl(f.id);
+  if (!s) return;
+  s.querySelector('.sec-icon').textContent = f.icon;
+  s.querySelector('.sec-title').textContent = folderTitle(f);
+}
+
+function showSectionMessage(s, title, hint) {
+  s.querySelector('.grid').innerHTML = '';
+  s.querySelector('.sec-count').textContent = '0 tài liệu';
+  const empty = s.querySelector('.sec-empty');
+  const ps = empty.querySelectorAll('p');
+  ps[0].textContent = title;
+  ps[1].textContent = hint;
+  empty.style.display = 'block';
+  s.querySelector('.sec-noresults').style.display = 'none';
+}
+
+// Parse a Python http.server directory listing into subfolders and matching files.
+function parseListing(html, f, dirPath) {
+  const extRe = f.type === 'md' ? /\.md$/i : /\.html$/i;
+  const indexRe = f.type === 'md' ? /^index\.md$/i : /^index\.html$/i;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const dirs = [];
+  const files = [];
+  doc.querySelectorAll('a[href]').forEach((a) => {
+    const raw = a.getAttribute('href');
+    if (!raw || /^([a-z]+:|\/|\?|#|\.\.)/i.test(raw)) return;
+
+    // href from Python server is URL-encoded, decode to get real name
+    const isDir = raw.endsWith('/');
+    const baseName = decodeURIComponent(raw.replace(/\/$/, '')).split('/').pop();
+    if (isDir) {
+      if (!/^\.|^__pycache__$|^node_modules$/.test(baseName)) dirs.push(baseName);
+    } else if (extRe.test(baseName) && !indexRe.test(baseName)) {
+      const fileHref = encPath(dirPath) + encodeURIComponent(baseName);
+      files.push({
+        href: fileHref,
+        viewerHref: 'doc-viewer.html?file=' + fileHref,
+        name: baseName,
+        display: displayName(baseName),
+        icon: cardIcon(baseName),
+        date: formatDate(baseName)
+      });
+    }
+  });
+  const byName = (a, b) => (a.name || a).localeCompare(b.name || b);
+  files.sort(byName);
+  dirs.sort(byName);
+  return { dirs, files };
+}
+
+async function loadFolderFiles(f) {
+  const s = sectionEl(f.id);
+  if (!s) return;
+  s._loadSeq = (s._loadSeq || 0) + 1;
+
+  if (!f.path) {
+    showSectionMessage(s, 'Chưa đặt đường dẫn folder', 'Mở Cài đặt (⚙️) và nhập đường dẫn cho folder này');
+    return;
+  }
+  openDir(f, s, []);
+}
+
+function showEmptyFolder(f, s) {
+  const ext = f.type === 'md' ? '.md' : '.html';
+  showSectionMessage(s, 'Chưa có file ' + (f.type === 'md' ? 'Markdown' : 'HTML') + ' nào',
+    'Copy file ' + ext + ' vào folder ' + f.path + ' để hiển thị ở đây');
+}
+
+function makeFileCard(f, file, i) {
+  return f.type === 'md'
+    ? createCard(file, i, () => openMDFile(file), file.viewerHref, 'md')
+    : createCard(file, i, () => openHTMLFile(file), file.href, 'HTML');
+}
+
+// ═══════════════════════════════════════════
+// Folder browser: breadcrumb + subfolders and files of the current folder
+// ═══════════════════════════════════════════
+function renderCrumbs(f, s, nav, show) {
+  const bar = s.querySelector('.crumbs');
+  bar.innerHTML = '';
+  bar.hidden = !show;
+  const parts = [{ label: folderTitle(f), nav: [] }]
+    .concat(nav.map((name, i) => ({ label: name, nav: nav.slice(0, i + 1) })));
+  parts.forEach((p, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      sep.textContent = '/';
+      bar.appendChild(sep);
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'crumb';
+    b.textContent = p.label;
+    b.title = p.label;
+    if (i === parts.length - 1) b.setAttribute('aria-current', 'page');
+    else b.addEventListener('click', () => openDir(f, s, p.nav));
+    bar.appendChild(b);
+  });
+}
+
+function makeFolderCard(name, i, onOpen) {
+  const card = createCard({ display: '', icon: '📁', date: '' }, i, onOpen, null, 'Thư mục');
+  card.classList.add('folder-card');
+  card.setAttribute('aria-label', 'Mở thư mục ' + name);
+  card.dataset.search = name.toLowerCase();
+  card.querySelector('.card-title').textContent = name;
+  return card;
+}
+
+async function openDir(f, s, nav) {
+  const seq = s._loadSeq;
+  const navSeq = (s._navSeq = (s._navSeq || 0) + 1);
+  const grid = s.querySelector('.grid');
+  const msg = (text) => {
+    grid.innerHTML = '';
+    const m = document.createElement('div');
+    m.className = 'dir-msg';
+    m.textContent = text;
+    grid.appendChild(m);
+  };
+
+  const dirPath = f.path + nav.map(n => n + '/').join('');
+  try {
+    const res = await fetch(encPath(dirPath));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const { dirs, files } = parseListing(await res.text(), f, dirPath);
+    if (seq !== s._loadSeq || navSeq !== s._navSeq) return;
+
+    renderCrumbs(f, s, nav, nav.length > 0 || dirs.length > 0);
+    s.querySelector('.sec-noresults').style.display = 'none';
+    if (!dirs.length && !files.length) {
+      if (nav.length === 0) showEmptyFolder(f, s);
+      else {
+        s.querySelector('.sec-empty').style.display = 'none';
+        s.querySelector('.sec-count').textContent = '0 tài liệu';
+        msg('Thư mục này trống');
+      }
+      return;
+    }
+
+    s.querySelector('.sec-empty').style.display = 'none';
+    s.querySelector('.sec-count').textContent =
+      (dirs.length ? dirs.length + ' thư mục · ' : '') + files.length + ' tài liệu';
+    grid.innerHTML = '';
+    dirs.forEach((name, i) => grid.appendChild(makeFolderCard(name, Math.min(i, 8), () => openDir(f, s, nav.concat(name)))));
+    files.forEach((file, i) => grid.appendChild(makeFileCard(f, file, Math.min(dirs.length + i, 8))));
+    applySearch();
+  } catch (err) {
+    if (seq !== s._loadSeq || navSeq !== s._navSeq) return;
+    console.error('Failed to load folder ' + dirPath + ':', err);
+    if (nav.length === 0) {
+      showSectionMessage(s, 'Không thể tải danh sách file', 'Kiểm tra đường dẫn "' + f.path + '" và server đang chạy. Lỗi: ' + err.message);
+    } else {
+      renderCrumbs(f, s, nav, true);
+      s.querySelector('.sec-empty').style.display = 'none';
+      msg('Không thể tải thư mục: ' + err.message);
+    }
+  }
+}
+
+function applyViewToSection(s) {
+  s.querySelector('.grid').classList.toggle('list-mode', viewMode === 'list');
+}
+
+function renderSections() {
+  const container = document.getElementById('sectionsContainer');
+  container.innerHTML = '';
+  if (folders.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="empty-icon">📂</div>' +
+      '<p>Chưa có folder nào</p><p class="hint">Mở Cài đặt (⚙️) để thêm folder tài liệu</p></div>';
+    return;
+  }
+  folders.forEach((f) => {
+    container.appendChild(buildSection(f));
+    loadFolderFiles(f);
+  });
+}
+
+function syncSectionOrder() {
+  const container = document.getElementById('sectionsContainer');
+  folders.forEach(f => { const s = sectionEl(f.id); if (s) container.appendChild(s); });
+}
+
+function loadFileList() {
+  renderSections();
+}
+
+// ═══════════════════════════════════════════
+// Settings drawer
+// ═══════════════════════════════════════════
+function isSettingsOpen() {
+  return document.getElementById('settingsPanel').classList.contains('open');
+}
+
+function openSettings() {
+  document.getElementById('settingsPanel').classList.add('open');
+  document.getElementById('settingsOverlay').classList.add('open');
+  document.getElementById('settingsBtn').setAttribute('aria-expanded', 'true');
+  applyGateState();
+  const closeBtn = document.querySelector('#settingsPanel .settings-close');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+}
