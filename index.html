@@ -1508,3 +1508,549 @@ function buildFolderItem(f) {
   handle.textContent = '☰';
   handle.title = 'Kéo để đổi vị trí';
   handle.setAttribute('aria-hidden', 'true');
+
+  const iconBtn = document.createElement('button');
+  iconBtn.type = 'button';
+  iconBtn.className = 'folder-icon-btn';
+  iconBtn.textContent = f.icon;
+  iconBtn.title = 'Chọn icon';
+  iconBtn.setAttribute('aria-label', 'Chọn icon cho folder ' + folderTitle(f));
+  iconBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openIconPicker(iconBtn, (emoji) => {
+      f.icon = emoji;
+      iconBtn.textContent = emoji;
+      saveFolders();
+      updateSectionHeader(f);
+    });
+  });
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.className = 'folder-input';
+  nameInput.value = f.name;
+  nameInput.placeholder = 'Tên folder';
+  nameInput.setAttribute('aria-label', 'Tên hiển thị của folder');
+  nameInput.addEventListener('input', () => {
+    f.name = nameInput.value;
+    saveFolders();
+    updateSectionHeader(f);
+  });
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'folder-del';
+  delBtn.textContent = '🗑️';
+  delBtn.title = 'Xóa folder khỏi danh sách';
+  delBtn.setAttribute('aria-label', 'Xóa folder ' + folderTitle(f));
+  delBtn.addEventListener('click', () => removeFolder(f.id));
+
+  row.append(handle, iconBtn, nameInput, delBtn);
+
+  // Row 2: path
+  const pathRow = document.createElement('div');
+  pathRow.className = 'folder-meta';
+  const pathLabel = document.createElement('label');
+  pathLabel.textContent = 'Đường dẫn';
+  const pathInput = document.createElement('input');
+  pathInput.type = 'text';
+  pathInput.className = 'folder-input path';
+  pathInput.readOnly = true;
+  pathInput.value = f.display || f.path;
+  pathInput.placeholder = 'Bấm 📂 để chọn thư mục';
+  pathInput.title = f.display || f.path;
+  pathInput.spellcheck = false;
+  pathInput.setAttribute('aria-label', 'Đường dẫn folder (chỉ đọc, dùng nút Chọn thư mục)');
+
+  const syncBtn = document.createElement('button');
+  syncBtn.type = 'button';
+  syncBtn.className = 'folder-sync-btn';
+  syncBtn.textContent = '📂';
+  syncBtn.title = 'Chọn thư mục trên máy tính';
+  syncBtn.setAttribute('aria-label', 'Chọn thư mục trên máy tính cho folder ' + folderTitle(f));
+  pathRow.append(pathLabel, pathInput, syncBtn);
+
+  const pathMsg = document.createElement('div');
+  pathMsg.className = 'folder-msg';
+  pathMsg.setAttribute('role', 'status');
+  pathMsg.hidden = true;
+  const setMsg = (text, kind) => {
+    pathMsg.textContent = text || '';
+    pathMsg.dataset.kind = kind || '';
+    pathMsg.hidden = !text;
+  };
+
+  syncBtn.addEventListener('click', async () => {
+    syncBtn.disabled = true;
+    syncBtn.textContent = '⏳';
+    setMsg('Hộp thoại chọn thư mục đang mở trên máy chạy server…', 'info');
+    try {
+      const r = await pickFolderOnPC(f.path);
+      if (r.cancelled) { setMsg('', ''); return; }
+      f.path = normalizePath(r.path);
+      f.display = r.mounted ? r.absolute : '';
+      pathInput.value = f.display || f.path;
+      pathInput.title = pathInput.value;
+      if (!f.name.trim() || f.name === DEFAULT_NEW_NAME) {
+        f.name = r.name;
+        nameInput.value = r.name;
+      }
+      saveFolders();
+      updateSectionHeader(f);
+      loadFolderFiles(f);
+      setMsg('Đã chọn: ' + (f.display || f.path), 'ok');
+    } catch (err) {
+      setMsg(err.message, 'error');
+    } finally {
+      syncBtn.disabled = false;
+      syncBtn.textContent = '📂';
+    }
+  });
+
+  // Row 3: file type
+  const typeRow = document.createElement('div');
+  typeRow.className = 'folder-meta';
+  const typeLabel = document.createElement('label');
+  typeLabel.textContent = 'Loại file';
+  const typeSelect = document.createElement('select');
+  typeSelect.setAttribute('aria-label', 'Loại file trong folder');
+  [['html', 'HTML (.html)'], ['md', 'Markdown (.md)']].forEach(([val, text]) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = text;
+    typeSelect.appendChild(o);
+  });
+  typeSelect.value = f.type;
+  typeSelect.addEventListener('change', () => {
+    f.type = typeSelect.value === 'md' ? 'md' : 'html';
+    saveFolders();
+    loadFolderFiles(f);
+  });
+  typeRow.append(typeLabel, typeSelect);
+
+  item.append(row, pathRow, pathMsg, typeRow);
+  attachDrag(item, handle);
+  return item;
+}
+
+function renderFolderList() {
+  const list = document.getElementById('folderList');
+  list.innerHTML = '';
+  if (folders.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'settings-hint';
+    p.textContent = 'Chưa có folder nào. Bấm "Thêm folder" bên dưới.';
+    list.appendChild(p);
+    return;
+  }
+  folders.forEach(f => list.appendChild(buildFolderItem(f)));
+}
+
+// ── Drag & drop reorder (HTML5 DnD, started only from the ☰ handle) ──
+let dragId = null;
+
+function clearDragMarks() {
+  document.querySelectorAll('.folder-item.drag-over, .folder-item.drag-after')
+    .forEach(el => el.classList.remove('drag-over', 'drag-after'));
+}
+
+function attachDrag(item, handle) {
+  handle.addEventListener('mousedown', () => { item.draggable = true; });
+  handle.addEventListener('mouseup', () => { item.draggable = false; });
+
+  item.addEventListener('dragstart', (e) => {
+    dragId = item.dataset.id;
+    item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', dragId); } catch (err) { /* ignore */ }
+  });
+
+  item.addEventListener('dragend', () => {
+    dragId = null;
+    item.draggable = false;
+    item.classList.remove('dragging');
+    clearDragMarks();
+  });
+
+  item.addEventListener('dragover', (e) => {
+    if (!dragId || dragId === item.dataset.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const r = item.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    clearDragMarks();
+    item.classList.add(after ? 'drag-after' : 'drag-over');
+  });
+
+  item.addEventListener('drop', (e) => {
+    if (!dragId || dragId === item.dataset.id) return;
+    e.preventDefault();
+    const r = item.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    moveFolder(dragId, item.dataset.id, after);
+  });
+}
+
+function moveFolder(srcId, targetId, after) {
+  const from = folders.findIndex(f => f.id === srcId);
+  if (from < 0) return;
+  const [moved] = folders.splice(from, 1);
+  let to = folders.findIndex(f => f.id === targetId);
+  if (to < 0) { folders.splice(from, 0, moved); return; }
+  if (after) to++;
+  folders.splice(to, 0, moved);
+  saveFolders();
+  renderFolderList();
+  syncSectionOrder();
+}
+
+// ── Icon picker ──
+let iconPickerCb = null;
+let iconPickerAnchor = null;
+
+function firstGrapheme(s) {
+  s = s.trim();
+  if (!s) return '';
+  if (window.Intl && Intl.Segmenter) {
+    const it = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)[Symbol.iterator]().next();
+    return it.done ? '' : it.value.segment;
+  }
+  return Array.from(s)[0] || '';
+}
+
+function initIconPicker() {
+  const picker = document.getElementById('iconPicker');
+  const grid = document.getElementById('iconPickerGrid');
+
+  const custom = document.createElement('input');
+  custom.type = 'text';
+  custom.className = 'folder-input';
+  custom.placeholder = 'Gõ emoji khác rồi Enter';
+  custom.style.cssText = 'width:100%;margin-bottom:8px;';
+  custom.setAttribute('aria-label', 'Nhập emoji tùy chọn');
+  custom.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const g = firstGrapheme(custom.value);
+    if (g) pickIcon(g);
+  });
+  picker.insertBefore(custom, grid);
+
+  ICON_CHOICES.forEach((emoji) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = emoji;
+    b.setAttribute('aria-label', 'Icon ' + emoji);
+    b.addEventListener('click', () => pickIcon(emoji));
+    grid.appendChild(b);
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (picker.style.display === 'none') return;
+    if (picker.contains(e.target) || (iconPickerAnchor && iconPickerAnchor.contains(e.target))) return;
+    closeIconPicker();
+  });
+}
+
+function pickIcon(emoji) {
+  const cb = iconPickerCb;
+  closeIconPicker();
+  if (cb) cb(emoji);
+}
+
+function openIconPicker(anchor, cb) {
+  const picker = document.getElementById('iconPicker');
+  if (picker.style.display !== 'none' && iconPickerAnchor === anchor) {
+    closeIconPicker();
+    return;
+  }
+  iconPickerCb = cb;
+  iconPickerAnchor = anchor;
+  picker.style.display = 'block';
+
+  const r = anchor.getBoundingClientRect();
+  const w = picker.offsetWidth;
+  const h = picker.offsetHeight;
+  let left = Math.min(r.left, window.innerWidth - w - 8);
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  picker.style.left = Math.max(8, left) + 'px';
+  picker.style.top = top + 'px';
+}
+
+function closeIconPicker() {
+  const picker = document.getElementById('iconPicker');
+  picker.style.display = 'none';
+  iconPickerCb = null;
+  iconPickerAnchor = null;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const picker = document.getElementById('iconPicker');
+  if (picker.style.display !== 'none') {
+    closeIconPicker();
+  } else if (isSettingsOpen()) {
+    closeSettings();
+  }
+});
+
+// ═══════════════════════════════════════════
+// Shared card builder (keyboard accessible + new-tab action)
+// ═══════════════════════════════════════════
+let lastFocusedCard = null;
+
+function createCard(f, i, onOpen, openHref, fallbackMeta) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.animationDelay = (i * 0.05) + 's';
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', 'Mở tài liệu ' + f.display);
+  card.dataset.search = f.display.toLowerCase();
+  card.innerHTML = `
+      <div class="card-icon">${f.icon}</div>
+      <div class="card-body">
+        <div class="card-title">${f.display}</div>
+        <div class="card-meta">${f.date || fallbackMeta || ''}</div>
+      </div>
+    `;
+
+  const activate = () => { lastFocusedCard = card; onOpen(); };
+  card.addEventListener('click', activate);
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      activate();
+    }
+  });
+
+  if (openHref) {
+    const link = document.createElement('a');
+    link.className = 'card-open-link';
+    link.href = openHref;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.title = 'Mở trong tab mới';
+    link.setAttribute('aria-label', 'Mở ' + f.display + ' trong tab mới');
+    link.textContent = '↗';
+    link.addEventListener('click', (e) => e.stopPropagation());
+    link.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation();
+    });
+    card.appendChild(link);
+  }
+
+  return card;
+}
+
+// ═══════════════════════════════════════════
+// View toggle (grid ⇄ list) — global for all sections
+// ═══════════════════════════════════════════
+const VIEW_KEY = 'doc-hub-view-v1';
+const VIEW_MODES = {
+  grid: {
+    label: 'Lưới',
+    icon: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'
+  },
+  list: {
+    label: 'Danh sách',
+    icon: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>'
+  }
+};
+const VIEW_ORDER = ['grid', 'list'];
+
+let viewMode = 'grid';
+try {
+  const saved = localStorage.getItem(VIEW_KEY);
+  if (VIEW_MODES[saved]) viewMode = saved;
+} catch (e) { /* ignore */ }
+
+function updateViewButton() {
+  const btn = document.getElementById('viewToggleBtn');
+  document.getElementById('viewIcon').innerHTML = VIEW_MODES[viewMode].icon;
+  const next = VIEW_MODES[VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length]].label;
+  const text = 'Chế độ xem: ' + VIEW_MODES[viewMode].label + ' (bấm để chuyển sang ' + next + ')';
+  btn.title = text;
+  btn.setAttribute('aria-label', text);
+}
+
+function toggleView() {
+  viewMode = VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length];
+  try { localStorage.setItem(VIEW_KEY, viewMode); } catch (e) { /* ignore */ }
+  updateViewButton();
+  document.querySelectorAll('.folder-section').forEach(applyViewToSection);
+}
+
+updateViewButton();
+
+// ═══════════════════════════════════════════
+// Open HTML file — inline reader view (iframe)
+// ═══════════════════════════════════════════
+function openHTMLFile(file) {
+  const readerView = document.getElementById('readerView');
+  const readerTitle = document.getElementById('readerTitle');
+  const contentFrame = document.getElementById('contentFrame');
+  const readerLoading = document.getElementById('readerLoading');
+  const backBtn = document.getElementById('readerBackBtn');
+
+  if (readerTitle) readerTitle.textContent = file.display;
+  if (readerLoading) readerLoading.classList.remove('hidden');
+  if (contentFrame) contentFrame.src = file.href;
+  if (readerView) readerView.classList.add('active');
+  document.body.style.overflow = 'hidden';
+
+  // Move focus to the back button for keyboard/screen-reader users
+  if (backBtn) {
+    try { backBtn.focus({ preventScroll: true }); } catch (e) { backBtn.focus(); }
+  }
+}
+
+function hideLoading() {
+  const readerLoading = document.getElementById('readerLoading');
+  if (readerLoading) readerLoading.classList.add('hidden');
+}
+
+function closeReader() {
+  const readerView = document.getElementById('readerView');
+  const contentFrame = document.getElementById('contentFrame');
+  const readerLoading = document.getElementById('readerLoading');
+  if (readerView) readerView.classList.remove('active');
+  if (contentFrame) contentFrame.src = '';
+  if (readerLoading) readerLoading.classList.remove('hidden');
+  document.body.style.overflow = '';
+
+  // Restore focus to the card that opened the reader (if it still exists)
+  if (lastFocusedCard && document.body.contains(lastFocusedCard)) {
+    try { lastFocusedCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+}
+
+// ESC closes the reader when it is open
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const readerView = document.getElementById('readerView');
+    if (readerView && readerView.classList.contains('active')) {
+      closeReader();
+    }
+  }
+});
+
+// ═══════════════════════════════════════════
+// Open MD file via doc-viewer.html
+// ═══════════════════════════════════════════
+function openMDFile(file) {
+  window.location.href = file.viewerHref;
+}
+
+// ═══════════════════════════════════════════
+// Search / live filter
+// ═══════════════════════════════════════════
+function applySearch() {
+  const input = document.getElementById('searchInput');
+  const query = input && typeof input.value === 'string' ? input.value.trim().toLowerCase() : '';
+
+  document.querySelectorAll('.folder-section').forEach((s) => {
+    const cards = s.querySelectorAll('.grid .card');
+    const empty = s.querySelector('.sec-empty');
+    const noResults = s.querySelector('.sec-noresults');
+    let visible = 0;
+
+    cards.forEach((card) => {
+      const match = !query || (card.dataset.search || '').indexOf(query) !== -1;
+      card.style.display = match ? '' : 'none';
+      if (match) visible++;
+    });
+
+    const hasFiles = cards.length > 0;
+    if (noResults) noResults.style.display = (!!query && hasFiles && visible === 0) ? 'block' : 'none';
+    // Error/empty messages are managed by loadFolderFiles; only hide them once cards exist
+    if (empty && hasFiles) empty.style.display = 'none';
+  });
+}
+
+function initSearch() {
+  const input = document.getElementById('searchInput');
+  const clearBtn = document.getElementById('searchClear');
+  if (!input) return;
+
+  input.addEventListener('input', () => {
+    if (clearBtn) clearBtn.style.display = input.value ? 'flex' : 'none';
+    applySearch();
+  });
+
+  // Esc in the input clears the search
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && input.value) {
+      e.stopPropagation();
+      input.value = '';
+      if (clearBtn) clearBtn.style.display = 'none';
+      applySearch();
+    }
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      input.value = '';
+      clearBtn.style.display = 'none';
+      applySearch();
+      input.focus();
+    });
+  }
+}
+
+// ═══════════════════════════════════════════
+// Theme toggle
+// ═══════════════════════════════════════════
+let currentTheme = localStorage.getItem('index-theme') === 'dark' ? 'dark' : 'light';
+
+function applyTheme(theme) {
+  theme = theme === 'dark' ? 'dark' : 'light';
+  currentTheme = theme;
+  localStorage.setItem('index-theme', theme);
+
+  const icon = document.getElementById('themeIcon');
+
+  if (theme === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  } else {
+    document.documentElement.setAttribute('data-theme', 'light');
+    icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+  }
+}
+
+function toggleTheme() {
+  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+}
+
+// ═══════════════════════════════════════════
+// Header scroll animation
+// ═══════════════════════════════════════════
+(function initHeaderScroll() {
+  const header = document.querySelector('.header');
+  if (!header) return;
+  let ticking = false;
+  function update() {
+    header.classList.toggle('scrolled', window.scrollY > 12);
+    ticking = false;
+  }
+  window.addEventListener('scroll', function() {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(update);
+    }
+  }, { passive: true });
+  update();
+})();
+
+// ═══════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════
+applyTheme(currentTheme);
+initSearch();
+initIconPicker();
+loadFileList();
+</script>
+</body>
+</html>
