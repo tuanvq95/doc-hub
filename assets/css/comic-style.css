@@ -1,0 +1,311 @@
+/* ═══════════════════════════════════════════════════════════════════
+   comic-style.css — "Comic Book" visual redesign for index.html
+   ---------------------------------------------------------------------
+   Load AFTER the inline <style> block in index.html so these rules
+   override it at equal specificity (source order).
+
+   • Keeps ALL original CSS custom-property names (--bg, --accent,
+     --shadow*, --radius*, --transition, --content-width, …) and the
+     theming mechanism:
+       – @media (prefers-color-scheme: dark)   (no !important)
+       – [data-theme="dark"] / [data-theme="light"]  (!important,
+         required to beat the inline theme blocks)
+     so the JS theme toggle (toggleTheme/applyTheme) keeps working.
+
+   • Adds extra comic-only variables (NOT used by the original CSS):
+     --ink, --comic-shadow, --paper-dot, --burst-yellow,
+     --font-display.
+
+   • Keyframes `cardIn` and `spin` keep their original names
+     (`cardIn` is redefined here for a punchier "pop" entrance;
+     `.reader-loading.hidden` and `spin` are untouched behaviorally).
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Comic display font — see comment at bottom of file for font choice
+   and Vietnamese-subset rationale. */
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap');
+
+/* ═══════════════════════════════════════════
+   1. THEME VARIABLES — light (comic paper)
+   ═══════════════════════════════════════════ */
+:root {
+  /* Original variable names — values restyled for comic look */
+  --bg: #f6efdd;                                   /* warm cream paper */
+  --bg-card: #fffcf3;                               /* near-white panel */
+  --text: #2e2e38;                                  /* soft ink (not pure black) */
+  --text-secondary: #5a5a66;
+  --text-muted: #94909e;
+  --accent: #e0604c;                                /* softened comic red */
+  --accent-soft: #ffe8a3;                           /* soft halftone yellow */
+  --accent-hover: #c94f3d;
+  --border: #6b6b7a;                                /* muted slate-grey ink */
+  --border-light: #ddd6c2;
+  --shadow-sm: 2px 2px 0 var(--comic-shadow);       /* hard offset, no blur */
+  --shadow: 4px 4px 0 var(--comic-shadow);
+  --shadow-hover: 6px 6px 0 var(--comic-shadow);
+  --radius: 10px;
+  --radius-sm: 8px;
+  --transition: 0.15s cubic-bezier(0.34, 1.56, 0.64, 1); /* snappy, bouncy */
+  --content-width: 1200px;
+
+  /* Comic-only extras (safe: unused by original CSS) */
+  --ink: #6b6b7a;                                   /* muted slate outlines */
+  --comic-shadow: #c9c2b2;                          /* soft warm-grey shadow */
+  --paper-dot: rgba(63, 63, 76, 0.06);
+  --burst-yellow: #ffd93d;
+  --font-display: 'Baloo 2', 'Noto Sans', sans-serif;
+}
+
+/* ═══════════════════════════════════════════
+   2. THEME VARIABLES — dark (night comic print)
+   Mirrors the original two-mechanism setup.
+   ═══════════════════════════════════════════ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191922;
+    --bg-card: #23232e;
+    --text: #e9e4d6;
+    --text-secondary: #b0aa9c;
+    --text-muted: #837e71;
+    --accent: #e8887c;                /* softer warm red */
+    --accent-soft: #45352f;
+    --accent-hover: #f0a094;
+    --border: #7a7568;                /* muted warm grey ink */
+    --border-light: #3a3a48;
+    --shadow-sm: 2px 2px 0 #0d0d13;
+    --shadow: 4px 4px 0 #0d0d13;
+    --shadow-hover: 6px 6px 0 #0d0d13;
+
+    --ink: #7a7568;
+    --comic-shadow: #0d0d13;
+    --paper-dot: rgba(233, 228, 214, 0.05);
+    --burst-yellow: #d9a83d;
+  }
+}
+
+/* [data-theme] blocks need !important to override the inline theme
+   blocks (same specificity, this file loads later — but the inline
+   blocks use !important, so we must too). */
+[data-theme="dark"] {
+  --bg: #191922 !important;
+  --bg-card: #23232e !important;
+  --text: #e9e4d6 !important;
+  --text-secondary: #b0aa9c !important;
+  --text-muted: #837e71 !important;
+  --accent: #e8887c !important;
+  --accent-soft: #45352f !important;
+  --accent-hover: #f0a094 !important;
+  --border: #7a7568 !important;
+  --border-light: #3a3a48 !important;
+  --shadow-sm: 2px 2px 0 #0d0d13 !important;
+  --shadow: 4px 4px 0 #0d0d13 !important;
+  --shadow-hover: 6px 6px 0 #0d0d13 !important;
+
+  --ink: #7a7568 !important;
+  --comic-shadow: #0d0d13 !important;
+  --paper-dot: rgba(233, 228, 214, 0.05) !important;
+  --burst-yellow: #d9a83d !important;
+}
+
+[data-theme="light"] {
+  --bg: #f6efdd !important;
+  --bg-card: #fffcf3 !important;
+  --text: #2e2e38 !important;
+  --text-secondary: #5a5a66 !important;
+  --text-muted: #94909e !important;
+  --accent: #e0604c !important;
+  --accent-soft: #ffe8a3 !important;
+  --accent-hover: #c94f3d !important;
+  --border: #6b6b7a !important;
+  --border-light: #ddd6c2 !important;
+  --shadow-sm: 2px 2px 0 var(--comic-shadow) !important;
+  --shadow: 4px 4px 0 var(--comic-shadow) !important;
+  --shadow-hover: 6px 6px 0 var(--comic-shadow) !important;
+
+  --ink: #6b6b7a !important;
+  --comic-shadow: #c9c2b2 !important;
+  --paper-dot: rgba(63, 63, 76, 0.06) !important;
+  --burst-yellow: #ffd93d !important;
+}
+
+/* ═══════════════════════════════════════════
+   3. BODY — halftone dot paper
+   ═══════════════════════════════════════════ */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle, var(--paper-dot) 1.4px, transparent 1.5px),
+    radial-gradient(circle, var(--paper-dot) 1.4px, transparent 1.5px);
+  background-size: 22px 22px;
+  background-position: 0 0, 11px 11px; /* offset second grid = denser halftone */
+}
+
+/* ═══════════════════════════════════════════
+   4. HEADER — comic banner bar
+   ═══════════════════════════════════════════ */
+.header {
+  background: var(--bg-card);          /* solid panel, no glass blur */
+  backdrop-filter: none;
+  border-bottom: 2px solid var(--border);
+  height: 64px;
+  transition: height var(--transition), box-shadow var(--transition),
+              border-color var(--transition), background var(--transition);
+}
+
+/* ── Scrolled state: JS toggles .scrolled past 12px ──
+   Compact bar with a "stuck" hard ink shadow. */
+.header.scrolled {
+  height: 52px;
+  border-bottom-color: var(--ink);
+  box-shadow: 0 4px 0 var(--comic-shadow);
+}
+
+/* Brand shrinks with the bar */
+.header .brand-icon {
+  transition: width var(--transition), height var(--transition),
+              font-size var(--transition),
+              transform var(--transition), box-shadow var(--transition);
+}
+
+.header.scrolled .brand-icon {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+
+.header.scrolled .brand-name { font-size: 15px; }
+.header.scrolled .brand-sub { display: none; }
+
+/* Action buttons slide in slightly when the bar compacts */
+.header .action-btn {
+  transition: width var(--transition), height var(--transition),
+              transform var(--transition), box-shadow var(--transition),
+              background var(--transition), color var(--transition),
+              border-color var(--transition);
+}
+
+.header.scrolled .action-btn {
+  width: 32px;
+  height: 32px;
+}
+
+/* Two-line brand lockup: name + subtitle */
+.header .brand {
+  gap: 12px;
+}
+
+.header .brand-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+
+.header .brand-name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: 18px;
+}
+
+.header .brand-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
+
+.header .brand:hover .brand-name {
+  color: var(--accent);
+}
+
+.header .brand-icon {
+  background: var(--accent-soft);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2.5px 2.5px 0 var(--comic-shadow);
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+
+.header .brand:hover .brand-icon {
+  transform: translate(-1px, -1px) rotate(-4deg);
+  box-shadow: 3.5px 3.5px 0 var(--comic-shadow);
+}
+
+/* ── Header action buttons: comic push-buttons ── */
+.action-btn {
+  background: var(--bg-card);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  box-shadow: 2.5px 2.5px 0 var(--comic-shadow);
+  transition: transform var(--transition), box-shadow var(--transition),
+              background var(--transition), color var(--transition);
+}
+
+.action-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--ink);
+  box-shadow: 3.5px 3.5px 0 var(--comic-shadow);
+  transform: translate(-1px, -1px);
+}
+
+.action-btn:active {
+  box-shadow: 0 0 0 var(--comic-shadow);   /* shadow collapses = pressed */
+  transform: translate(2.5px, 2.5px);
+}
+
+/* ═══════════════════════════════════════════
+   5. HERO — comic cover title
+   ═══════════════════════════════════════════ */
+.hero h1 {
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  margin-bottom: 18px;
+
+  /* Kill the inline gradient-clip trick (transparent fill would show
+     text-shadow bleeding through the glyphs) */
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+
+  color: var(--text);
+  /* Layered ink shadows = screen-printed comic logo (softened) */
+  text-shadow:
+    1.5px 1.5px 0 var(--burst-yellow),
+    3px 3px 0 var(--comic-shadow);
+  display: inline-block;
+  transform: rotate(-2deg);
+  position: relative;
+}
+
+/* "Burst" zigzag underline under the title */
+.hero h1::after {
+  content: '';
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  bottom: -12px;
+  height: 10px;
+  background: var(--accent-soft);
+  clip-path: polygon(
+    0% 100%, 5% 0%, 10% 100%, 15% 0%, 20% 100%, 25% 0%,
+    30% 100%, 35% 0%, 40% 100%, 45% 0%, 50% 100%, 55% 0%,
+    60% 100%, 65% 0%, 70% 100%, 75% 0%, 80% 100%, 85% 0%,
+    90% 100%, 95% 0%, 100% 100%
+  );
+}
+
+.hero p {
+  font-size: 15px;
+  font-weight: 600;
+}
