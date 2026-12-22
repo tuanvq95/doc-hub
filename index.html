@@ -2364,3 +2364,311 @@ function buildFolderItem(f) {
     pathMsg.dataset.kind = kind || '';
     pathMsg.hidden = !text;
   };
+
+  if (f.shared) {
+    // Shared folder: apply the new path on the server (mounts if it is an
+    // external path registered in mounts.json); everyone sees the update.
+    // The Upload folder is pinned at the top automatically — no need to share.
+    if (f.path === UPLOAD_PATH) {
+      const note = document.createElement('span');
+      note.className = 'folder-note';
+      note.textContent = '📌 luôn hiển thị trên cùng';
+      pathRow.append(pathLabel, pathInput, note);
+    } else {
+    pathInput.setAttribute('aria-label', 'Đường dẫn folder chia sẻ');
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'folder-sync-btn';
+    applyBtn.textContent = '➕';
+    applyBtn.title = 'Chia sẻ folder này cho cả nhóm (đăng lên server)';
+    applyBtn.setAttribute('aria-label', 'Chia sẻ folder cho cả nhóm');
+    applyBtn.addEventListener('click', async () => {
+      const p = normalizePath(pathInput.value);
+      applyBtn.disabled = true;
+      setMsg('Đang chia sẻ…', 'info');
+      try {
+        // The refresh rebuilds sections and settings rows from the server, so
+        // report through a toast (this row is replaced).
+        await addFolderShared(folderTitle(f), p, f.type, String(f.id).replace(/^sh-/, ''));
+        toast('Đã chia sẻ: ' + p, 'ok');
+      } catch (err) {
+        setMsg(err.message, 'error');
+      } finally {
+        applyBtn.disabled = false;
+      }
+    });
+    pathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); applyBtn.click(); }
+    });
+    pathRow.append(pathLabel, pathInput, applyBtn);
+    }
+  } else {
+    // Local draft: type a path (or pick one with 📂), then ➕ shares it.
+    pathInput.placeholder = 'vd: docs/huong-dan/';
+    pathInput.setAttribute('aria-label', 'Đường dẫn folder');
+    pathRow.append(pathLabel, pathInput);
+
+    // Applies a hand-typed path to the draft and to the main screen.
+    const commitTypedPath = () => {
+      if (pathInput.value === (f.display || f.path)) return;
+      f.path = normalizePath(pathInput.value);
+      f.display = '';
+      pathInput.value = f.path;
+      pathInput.title = f.path;
+      saveFolders();
+      renderSections();
+    };
+
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'folder-sync-btn';
+    shareBtn.textContent = '➕';
+    shareBtn.title = 'Chia sẻ folder này cho cả nhóm (đăng lên server)';
+    shareBtn.setAttribute('aria-label', 'Chia sẻ folder cho cả nhóm');
+    shareBtn.addEventListener('click', async () => {
+      commitTypedPath();
+      if (!f.path) return setMsg('Chưa nhập đường dẫn folder.', 'error');
+      if (f.path === UPLOAD_PATH) return setMsg('Folder uploads/ đã được chia sẻ sẵn (mục Upload).', 'error');
+      // Sharing a path again would rename the existing folder for everyone.
+      if (folders.some(x => x.shared && x.path === f.path)) return setMsg('Đường dẫn này đã được chia sẻ.', 'error');
+      shareBtn.disabled = true;
+      setMsg('Đang chia sẻ…', 'info');
+      try {
+        // An unnamed draft takes the directory name (decided by the server).
+        const name = f.name === DEFAULT_NEW_NAME ? '' : f.name.trim();
+        await addFolderShared(name, f.path, f.type, '', f.icon);
+        // The server copy replaces the local draft.
+        folders = folders.filter(x => x.id !== f.id);
+        saveFolders();
+        renderSections();
+        renderFolderList();
+        toast('Đã chia sẻ: ' + (f.display || f.path), 'ok');
+      } catch (err) {
+        setMsg(err.message, 'error');
+      } finally {
+        shareBtn.disabled = false;
+      }
+    });
+    pathInput.addEventListener('change', commitTypedPath);
+    pathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commitTypedPath(); }
+    });
+
+    // Server has allowLocalPicker=false: no 📂 button at all, so the "picker
+    // disabled" error can never appear. Typing a path still works.
+    if (localPickerEnabled) {
+    const syncBtn = document.createElement('button');
+    syncBtn.type = 'button';
+    syncBtn.className = 'folder-sync-btn';
+    syncBtn.textContent = '📂';
+    syncBtn.title = 'Chọn thư mục trên máy chạy server';
+    syncBtn.setAttribute('aria-label', 'Chọn thư mục trên máy chạy server cho folder ' + folderTitle(f));
+    pathRow.append(syncBtn);
+
+    syncBtn.addEventListener('click', async () => {
+    syncBtn.disabled = true;
+    syncBtn.textContent = '⏳';
+    // LAN members need the settings password to trigger the dialog.
+    let pass = gateSession().pass || '';
+    if (!pass) {
+      const entered = prompt('Chọn thư mục từ máy khác cần mật khẩu cài đặt:');
+      if (!entered) { setMsg('', ''); syncBtn.disabled = false; syncBtn.textContent = '📂'; return; }
+      const v = await apiPost('verify-password', { password: entered }).catch(() => null);
+      if (!v || !v.ok) { setMsg('Sai mật khẩu cài đặt.', 'error'); syncBtn.disabled = false; syncBtn.textContent = '📂'; return; }
+      pass = entered;
+    }
+    setMsg('Hộp thoại chọn thư mục đang mở trên máy chạy server…', 'info');
+    try {
+      const r = await pickFolderOnPC(f.path, pass);
+      if (r.cancelled) { setMsg('', ''); return; }
+      f.path = normalizePath(r.path);
+      f.display = r.mounted ? r.absolute : '';
+      pathInput.value = f.display || f.path;
+      pathInput.title = pathInput.value;
+      if (!f.name.trim() || f.name === DEFAULT_NEW_NAME) {
+        f.name = r.name;
+        nameInput.value = r.name;
+      }
+      saveFolders();
+      renderSections(); // a new draft has no section until it has a path
+      setMsg('Đã chọn: ' + (f.display || f.path), 'ok');
+    } catch (err) {
+      setMsg(err.message, 'error');
+    } finally {
+      syncBtn.disabled = false;
+      syncBtn.textContent = '📂';
+    }
+    });
+    }
+    pathRow.append(shareBtn);
+  }
+
+  // Row 3: file type
+  const typeRow = document.createElement('div');
+  typeRow.className = 'folder-meta';
+  const typeLabel = document.createElement('label');
+  typeLabel.textContent = 'Loại file';
+  const typeSelect = document.createElement('select');
+  typeSelect.setAttribute('aria-label', 'Loại file trong folder');
+  [['html', 'HTML (.html)'], ['md', 'Markdown (.md)']].forEach(([val, text]) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = text;
+    typeSelect.appendChild(o);
+  });
+  typeSelect.value = f.type;
+  typeSelect.addEventListener('change', () => {
+    f.type = typeSelect.value === 'md' ? 'md' : 'html';
+    if (f.shared) {
+      apiPost('shared-folders', {
+        password: gateSession().pass || '',
+        id: String(f.id).replace(/^sh-/, ''),
+        type: f.type
+      }).catch(() => { /* offline: keep the local choice */ });
+    } else {
+      saveFolders();
+    }
+    loadFolderFiles(f);
+  });
+  typeRow.append(typeLabel, typeSelect);
+
+  item.append(row, pathRow, pathMsg, typeRow);
+  attachDrag(item, handle);
+  return item;
+}
+
+function renderFolderList() {
+  const list = document.getElementById('folderList');
+  list.innerHTML = '';
+  if (folders.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'settings-hint';
+    p.textContent = 'Chưa có folder nào. Bấm "Thêm folder" bên dưới.';
+    list.appendChild(p);
+    return;
+  }
+  folders.forEach(f => list.appendChild(buildFolderItem(f)));
+}
+
+// The upload card's name box renames the Upload folder shown in the index and
+// saves the name on the server so every member on the LAN sees it.
+function updateUploadName() {
+  const name = effectiveUploadName();
+  const up = sectionEl('upload');
+  if (up) up.querySelector('.sec-title').textContent = name;
+  loadUploadSection();
+}
+
+// Debounced sync of the upload folder name to the server (needs the gate).
+const syncUploadNameToServer = debounce(() => {
+  if (!sharedUnlocked) return;
+  saveUploadNameServer(effectiveUploadName()).catch(() => {
+    /* offline or wrong password: the local name stays until it succeeds */
+  });
+}, 400);
+
+// ── Drag & drop reorder (HTML5 DnD, started only from the ☰ handle) ──
+let dragId = null;
+
+function clearDragMarks() {
+  document.querySelectorAll('.folder-item.drag-over, .folder-item.drag-after')
+    .forEach(el => el.classList.remove('drag-over', 'drag-after'));
+}
+
+function attachDrag(item, handle) {
+  handle.addEventListener('mousedown', () => { item.draggable = true; });
+  handle.addEventListener('mouseup', () => { item.draggable = false; });
+
+  item.addEventListener('dragstart', (e) => {
+    dragId = item.dataset.id;
+    item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', dragId); } catch (err) { /* ignore */ }
+  });
+
+  item.addEventListener('dragend', () => {
+    dragId = null;
+    item.draggable = false;
+    item.classList.remove('dragging');
+    clearDragMarks();
+  });
+
+  item.addEventListener('dragover', (e) => {
+    if (!dragId || dragId === item.dataset.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const r = item.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    clearDragMarks();
+    item.classList.add(after ? 'drag-after' : 'drag-over');
+  });
+
+  item.addEventListener('drop', (e) => {
+    if (!dragId || dragId === item.dataset.id) return;
+    e.preventDefault();
+    const r = item.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    moveFolder(dragId, item.dataset.id, after);
+  });
+}
+
+function moveFolder(srcId, targetId, after) {
+  const from = folders.findIndex(f => f.id === srcId);
+  if (from < 0) return;
+  const [moved] = folders.splice(from, 1);
+  let to = folders.findIndex(f => f.id === targetId);
+  if (to < 0) { folders.splice(from, 0, moved); return; }
+  if (after) to++;
+  folders.splice(to, 0, moved);
+  saveFolders();
+  renderFolderList();
+  syncSectionOrder();
+}
+
+// ── Icon picker ──
+let iconPickerCb = null;
+let iconPickerAnchor = null;
+
+function firstGrapheme(s) {
+  s = s.trim();
+  if (!s) return '';
+  if (window.Intl && Intl.Segmenter) {
+    const it = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)[Symbol.iterator]().next();
+    return it.done ? '' : it.value.segment;
+  }
+  return Array.from(s)[0] || '';
+}
+
+function initIconPicker() {
+  const picker = document.getElementById('iconPicker');
+  const grid = document.getElementById('iconPickerGrid');
+
+  const custom = document.createElement('input');
+  custom.type = 'text';
+  custom.className = 'folder-input';
+  custom.placeholder = 'Gõ emoji khác rồi Enter';
+  custom.style.cssText = 'width:100%;margin-bottom:8px;';
+  custom.setAttribute('aria-label', 'Nhập emoji tùy chọn');
+  custom.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const g = firstGrapheme(custom.value);
+    if (g) pickIcon(g);
+  });
+  picker.insertBefore(custom, grid);
+
+  ICON_CHOICES.forEach((emoji) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = emoji;
+    b.setAttribute('aria-label', 'Icon ' + emoji);
+    b.addEventListener('click', () => pickIcon(emoji));
+    grid.appendChild(b);
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (picker.style.display === 'none') return;
+    if (picker.contains(e.target) || (iconPickerAnchor && iconPickerAnchor.contains(e.target))) return;
+    closeIconPicker();
+  });
+}
