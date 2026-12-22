@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """HTTP server with UTF-8 charset for text files."""
 import hashlib
+import hmac
 import http.server
 import json
 import os
@@ -10,12 +11,14 @@ import socketserver
 import subprocess
 import sys
 import threading
-from urllib.parse import unquote, urlparse
+import uuid
+from urllib.parse import parse_qs, unquote, urlparse
 
-CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-PID_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.pid")
-MOUNTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mounts.json")
-FOLDERS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shared-folders.json")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+PID_PATH = os.path.join(BASE_DIR, "server.pid")
+MOUNTS_PATH = os.path.join(BASE_DIR, "mounts.json")
+FOLDERS_PATH = os.path.join(BASE_DIR, "shared-folders.json")
 
 EXT_PREFIX = "_ext"
 ALLOW_LOCAL_PICKER = True
@@ -24,7 +27,88 @@ DEFAULT_PASSWORD_KIND = "default"
 _settings_pass = DEFAULT_PASSWORD
 _settings_kind = DEFAULT_PASSWORD_KIND
 _mounts = {}
-_mounts_lock = threading.Lock()
+_mounts_lock = threading.RLock()  # guards mounts.json and shared-folders.json
+_upload_lock = threading.Lock()  # makes "does it exist?" + move-into-place atomic
+
+
+UPLOAD_DIR = "uploads"
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+# Never served over HTTP: config (holds the settings password), state, sources.
+BLOCKED_TOP_LEVEL = {
+    "config.json", "mounts.json", "shared-folders.json", "server.py", "manage.py",
+    "manage.cmd", "server.pid", "server.log", "start_server_doc_hub.vbs",
+}
+_WIN_RESERVED = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$", re.I)
+
+
+def _safe_name(name):
+    """Make a single, safe path segment (no separators, no Windows-reserved names)."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "-", str(name or "")).strip(" .-")
+    if len(name) > 100:
+        # Shorten the stem only: cutting the extension would reject the file.
+        stem, ext = os.path.splitext(name)
+        name = stem[:max(1, 100 - len(ext))].rstrip(" .-") + ext
+    if _WIN_RESERVED.match(name):
+        name = "_" + name
+    return name
+
+
+def _pass_ok(candidate):
+    """Constant-time comparison against the settings password."""
+    return hmac.compare_digest(str(candidate).encode("utf-8"), _settings_pass.encode("utf-8"))
+
+
+def _is_upload_name(name):
+    """True when name is exactly one visible .html/.md file name (never rewritten)."""
+    return (isinstance(name, str)
+            and not re.search(r"[\\/:\x00]", name)
+            and not name.startswith(".")
+            and bool(re.search(r"\.(html|md)\Z", name, re.I)))
+
+
+def _is_bad_url(path):
+    """True for URLs that may not be served, judged from the text alone."""
+    clean = unquote(path.split("?", 1)[0].split("#", 1)[0]).replace("\\", "/")
+    parts = [p for p in clean.split("/") if p]
+    if "\x00" in clean or any(p.startswith(".") for p in parts):
+        return True
+    # Windows opens "x.json.", "x.json " and "x.json::$DATA" as x.json itself.
+    return os.name == "nt" and any(":" in p or p != p.rstrip(" .") for p in parts)
+
+
+def _parts_within(full, base):
+    """Segments of full relative to base after resolving both; None when outside.
+
+    Resolving first means letter case, 8.3 short names, links and mounts cannot
+    disguise which file is really being served.
+    """
+    real = os.path.normcase(os.path.realpath(full))
+    real_base = os.path.normcase(os.path.realpath(base))
+    try:
+        if os.path.commonpath([real_base, real]) != real_base:
+            return None
+    except ValueError:
+        return None
+    rel = os.path.relpath(real, real_base)
+    return [] if rel == "." else rel.split(os.sep)
+
+
+def _write_json_atomic(path, data):
+    # Dot prefix: the temp copy (config.json holds the password) is never served.
+    folder, base = os.path.split(path)
+    tmp = os.path.join(folder, f".{base}.{uuid.uuid4().hex[:8]}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def ensure_config():
+    """Write a default config.json on first start (the file is not in git)."""
+    if not os.path.exists(CONFIG_PATH):
+        _write_json_atomic(CONFIG_PATH, {
+            "port": 9669, "host": "0.0.0.0",
+            "allowLocalPicker": True, "settingsPassword": DEFAULT_PASSWORD,
+        })
 
 
 def load_allow_local_picker():
@@ -53,8 +137,7 @@ def register_mount(abs_path):
     with _mounts_lock:
         if _mounts.get(mount_id) != abs_path:
             _mounts[mount_id] = abs_path
-            with open(MOUNTS_PATH, "w", encoding="utf-8") as f:
-                json.dump(_mounts, f, ensure_ascii=False, indent=2)
+            _write_json_atomic(MOUNTS_PATH, _mounts)
     return mount_id
 
 
@@ -79,26 +162,37 @@ def load_password():
         return DEFAULT_PASSWORD, DEFAULT_PASSWORD_KIND
 
 
-def register_shared_folder(name, entry):
-    """Store the shared-folder entry (id derived from the name) and return its id."""
+def register_shared_folder(name, entry, fid=None):
+    """Store a shared-folder entry and return (id, stored entry, error).
+
+    With fid, that entry is moved to the new path (icon and order are kept).
+    Without it, an entry with the same path is updated in place; otherwise a new
+    unique id is created. Read-modify-write happens under one lock.
+    """
     name = str(name or "").strip()
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-") or "folder"
-    folders = load_shared_folders()
-    fid = None
-    for k in folders:
-        if k.startswith(slug + "-"):
-            fid = k
-            break
-    if fid is None:
-        key = hashlib.sha1((name + "|" + str(len(folders))).encode("utf-8")).hexdigest()[:6]
-        fid = f"{slug}-{key}"
-    entry = dict(entry)
-    entry["name"] = name or fid
-    folders[fid] = entry
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-")[:40] or "folder"
     with _mounts_lock:
-        with open(FOLDERS_PATH, "w", encoding="utf-8") as f:
-            json.dump(folders, f, ensure_ascii=False, indent=2)
-    return fid
+        folders = load_shared_folders()
+        same = next((k for k, v in folders.items()
+                     if entry.get("path") and v.get("path") == entry["path"]), None)
+        if fid:
+            if fid not in folders:
+                return None, None, "gone"
+            if same and same != fid:
+                return None, None, "already-shared"
+            stored = {**folders[fid], **entry}
+        elif same:
+            # Keep the existing icon/order/type of an already-shared path.
+            fid, stored = same, dict(folders[same])
+        else:
+            fid = f"{slug}-{uuid.uuid4().hex[:6]}"
+            while fid in folders:
+                fid = f"{slug}-{uuid.uuid4().hex[:6]}"
+            stored = dict(entry)
+        stored["name"] = name or fid
+        folders[fid] = stored
+        _write_json_atomic(FOLDERS_PATH, folders)
+    return fid, stored, None
 
 
 def save_password(new_pass):
@@ -111,8 +205,7 @@ def save_password(new_pass):
     except Exception:
         pass
     cfg["settingsPassword"] = new_pass
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    _write_json_atomic(CONFIG_PATH, cfg)
     _settings_pass = new_pass
     _settings_kind = "custom" if new_pass != DEFAULT_PASSWORD else DEFAULT_PASSWORD_KIND
 
@@ -127,7 +220,7 @@ def load_config():
         return port, host
     except Exception as e:
         print(f"Warning: could not load config ({e}), using defaults", file=sys.stderr)
-        return 9091, "0.0.0.0"
+        return 9669, "0.0.0.0"
 
 
 _PICK_SCRIPT = r'''
@@ -214,25 +307,55 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return full if inside else nowhere
         return super().translate_path(path)
 
+    def end_headers(self):
+        # Uploaded HTML must not run with the hub's origin (it could read the
+        # settings password from sessionStorage): sandbox it into an opaque origin.
+        # Decided from the resolved file, not the URL text (/Uploads/x.html).
+        path = getattr(self, "path", None)  # unset when the request line is bad
+        rel = None
+        if path and "\x00" not in unquote(path):
+            rel = _parts_within(self.translate_path(path), self.directory)
+        if rel and rel[0].lower() == UPLOAD_DIR:
+            self.send_header("Content-Security-Policy",
+                             "sandbox allow-scripts allow-popups allow-forms allow-modals")
+            self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
+    def _is_blocked(self):
+        """True for config/source files and dot-files, however the URL spells them."""
+        if _is_bad_url(self.path):
+            return True
+        full = self.translate_path(self.path)
+        # BASE_DIR as well: a mount or another working directory can reach it.
+        for base in (self.directory, BASE_DIR):
+            rel = _parts_within(full, base)
+            if rel and (rel[0].lower() in BLOCKED_TOP_LEVEL
+                        or any(p.startswith(".") for p in rel)):
+                return True
+        return False
+
     def do_GET(self):
         route = unquote(self.path.split("?", 1)[0]).rstrip("/") or "/"
         if route == "/api/shared-folders":
             return self._api_list_shared()
         if route == "/api/config":
-            """Login-free feature flags the UI needs before any unlock."""
+            # Login-free feature flags the UI needs before any unlock.
             return self._json(200, {"ok": True, "allowLocalPicker": bool(ALLOW_LOCAL_PICKER)})
         if route == "/api/check-password":
-            """Login-free check: is the password still the default one?
-            Also reports whether the local folder picker is enabled, so the
-            UI can hide the 📂 button instead of erroring after a click."""
+            # Login-free: is the password still the default one? Also reports
+            # whether the local folder picker is enabled (UI hides the 📂 button).
             return self._json(200, {
                 "ok": True,
                 "isDefault": _settings_kind == DEFAULT_PASSWORD_KIND,
                 "allowLocalPicker": bool(ALLOW_LOCAL_PICKER),
             })
+        if self._is_blocked():
+            return self.send_error(404)
         super().do_GET()
 
     def do_HEAD(self):
+        if self._is_blocked():
+            return self.send_error(404)
         super().do_HEAD()
 
     def _json(self, status, payload):
@@ -266,21 +389,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_set_password()
         if route == "/api/folders":
             return self._api_add_folder()
+        if route == "/api/upload":
+            return self._api_upload()
+        if route == "/api/uploads/delete":
+            return self._api_delete_uploads()
         if route == "/api/shared-folders":
             return self._api_update_shared()
         if route != "/api/pick-folder":
             self.send_error(404)
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        current = ""
-        password = ""
-        if length:
-            try:
-                body = json.loads(self.rfile.read(length).decode("utf-8"))
-                current = body.get("path", "")
-                password = str(body.get("password", ""))
-            except Exception:
-                current = ""
+        body = self._read_json_body()
+        current = str(body.get("path", ""))
+        password = str(body.get("password", ""))
         if not ALLOW_LOCAL_PICKER:
             self._json(200, {"ok": False, "error": "disabled"})
             return
@@ -288,7 +408,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # password (the dialog opens on the server machine and mounts the
         # chosen folder for the whole LAN, so it is not free to use).
         if not self._is_local_request():
-            if password != _settings_pass:
+            if not _pass_ok(password):
                 self._json(403, {"ok": False, "error": "wrong-password"})
                 return
         if not _pick_lock.acquire(blocking=False):
@@ -332,36 +452,75 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _api_list_shared(self):
         folders = load_shared_folders()
+        # The Upload folder is implicit: the UI pins it first from the upload
+        # card, so it is not part of the regular folder list. Its entry (if
+        # any) only carries the shared display name, sent separately.
+        upload_name = ""
         out = []
         for fid, entry in folders.items():
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("path") == UPLOAD_DIR + "/":
+                upload_name = str(entry.get("name") or "")
+                continue
             out.append({"id": fid, **{k: v for k, v in entry.items() if v not in ("", None)}})
-        self._json(200, {"ok": True, "folders": out})
+        self._json(200, {"ok": True, "folders": out, "uploadName": upload_name})
 
     def _api_update_shared(self):
         """Update (icon/name/order) or delete a shared folder. Requires the password."""
         body = self._read_json_body()
-        if str(body.get("password", "")) != _settings_pass:
+        if not _pass_ok(body.get("password", "")):
             return self._json(200, {"ok": False, "error": "wrong-password"})
         fid = str(body.get("id") or "")
-        folders = load_shared_folders()
-        if fid not in folders:
-            return self._json(200, {"ok": False, "error": "not-found"})
-        entry = folders[fid]
-        if body.get("delete"):
-            del folders[fid]
-        else:
-            for key in ("icon", "name", "order"):
-                if key in body:
-                    entry[key] = body[key]
-            folders[fid] = entry
         with _mounts_lock:
-            with open(FOLDERS_PATH, "w", encoding="utf-8") as f:
-                json.dump(folders, f, ensure_ascii=False, indent=2)
+            folders = load_shared_folders()
+            if fid not in folders:
+                return self._json(200, {"ok": False, "error": "not-found"})
+            entry = folders[fid]
+            if body.get("delete"):
+                del folders[fid]
+            else:
+                if isinstance(body.get("icon"), str):
+                    entry["icon"] = body["icon"][:16]
+                if isinstance(body.get("name"), str):
+                    entry["name"] = body["name"].strip()[:100] or entry.get("name", fid)
+                if isinstance(body.get("order"), int) and not isinstance(body["order"], bool):
+                    entry["order"] = body["order"]
+                if body.get("type") in ("html", "md"):
+                    entry["type"] = body["type"]
+                folders[fid] = entry
+            _write_json_atomic(FOLDERS_PATH, folders)
         self._json(200, {"ok": True})
 
+    def _content_length(self):
+        """Content-Length as a non-negative int; -1 when missing/invalid."""
+        try:
+            n = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return -1
+        return n if n >= 0 else -1
+
+    def _discard_body(self):
+        """Read and drop the request body before rejecting an upload.
+
+        Closing with unread data resets the connection, and the browser then
+        reports "Failed to fetch" instead of the error sent. Capped, so an
+        absurd Content-Length cannot tie up the thread.
+        """
+        remaining = min(self._content_length(), 4 * MAX_UPLOAD_BYTES)
+        while remaining > 0:
+            chunk = self.rfile.read(min(65536, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+
+    def _reject_upload(self, error):
+        self._discard_body()
+        self._json(200, {"ok": False, "error": error})
+
     def _read_json_body(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        if not length:
+        length = self._content_length()
+        if length <= 0 or length > 1024 * 1024:
             return {}
         try:
             return json.loads(self.rfile.read(length).decode("utf-8"))
@@ -370,7 +529,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _api_verify_password(self):
         body = self._read_json_body()
-        ok = str(body.get("password", "")) == _settings_pass
+        ok = _pass_ok(body.get("password", ""))
         self._json(200, {"ok": ok})
 
 
@@ -382,15 +541,110 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not new_pass:
             return self._json(200, {"ok": False, "error": "empty"})
         if not self._is_local_request():
-            if str(body.get("password", "")) != _settings_pass:
+            if not _pass_ok(body.get("password", "")):
                 return self._json(200, {"ok": False, "error": "wrong"})
         save_password(new_pass)
         self._json(200, {"ok": True, "isDefault": _settings_kind == DEFAULT_PASSWORD_KIND})
 
+    def _api_upload(self):
+        """Save one uploaded .html/.md file into uploads/ (raw body).
+
+        Query: file=<filename>, plus overwrite=1 to replace an existing file
+        (otherwise the reply is error "exists"). Password in the X-Password header
+        (percent-encoded). Every upload lands in the single shared "Upload"
+        folder; the body is streamed to a temp file and moved into place, so a
+        failed upload never leaves a half-written document.
+        """
+        q = parse_qs(urlparse(self.path).query)
+        if not _pass_ok(unquote(self.headers.get("X-Password", ""))):
+            return self._reject_upload("wrong-password")
+        # Older clients (or a server that was not restarted) send folder=<name>
+        # too; it is ignored now — everything lands in uploads/.
+        fname = _safe_name(os.path.basename((q.get("file") or [""])[0].replace("\\", "/")))
+        if not fname:
+            return self._reject_upload("bad-name")
+        if not re.search(r"\.(html|md)$", fname, re.I):
+            return self._reject_upload("bad-type")
+        length = self._content_length()
+        if length < 0:
+            return self._json(200, {"ok": False, "error": "bad-length"})
+        if length > MAX_UPLOAD_BYTES:
+            return self._reject_upload("too-large")
+        root = os.path.realpath(self.directory)
+        target_dir = os.path.join(root, UPLOAD_DIR)
+        os.makedirs(target_dir, exist_ok=True)
+        tmp = os.path.join(target_dir, f".{uuid.uuid4().hex[:8]}.part")
+        dest = os.path.join(target_dir, fname)
+        overwrite = (q.get("overwrite") or [""])[0] == "1"
+        try:
+            remaining = length
+            with open(tmp, "wb") as f:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        raise ConnectionError("short body")
+                    f.write(chunk)
+                    remaining -= len(chunk)
+            # The body is read before answering "exists", so the client gets
+            # the reply instead of a dropped connection.
+            with _upload_lock:
+                if not overwrite and os.path.exists(dest):
+                    os.remove(tmp)
+                    return self._json(200, {"ok": False, "error": "exists", "file": fname})
+                os.replace(tmp, dest)
+        except Exception:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return self._json(200, {"ok": False, "error": "write-failed"})
+        self._json(200, {"ok": True, "path": UPLOAD_DIR + "/", "file": fname, "api": 2})
+
+    def _api_delete_uploads(self):
+        """Delete upload files (uploads/).
+
+        Body: {password, file?}. With "file" only that exact file is deleted (an
+        invalid value is an error); only when the key is absent is every file of
+        the Upload folder deleted. Subfolders are never touched. Requires the
+        settings password.
+        """
+        body = self._read_json_body()
+        if not _pass_ok(body.get("password", "")):
+            return self._json(200, {"ok": False, "error": "wrong-password"})
+        root = os.path.realpath(self.directory)
+        target = os.path.join(root, UPLOAD_DIR)
+        if "file" in body:
+            # One file: it must be a document directly inside uploads/. The name
+            # is used as sent; rewriting it could delete a different file.
+            single = body["file"]
+            if not _is_upload_name(single):
+                return self._json(200, {"ok": False, "error": "bad-name"})
+            full = os.path.join(target, single)
+            if not os.path.isfile(full):
+                return self._json(200, {"ok": False, "error": "not-found"})
+            try:
+                os.remove(full)
+            except OSError:
+                return self._json(200, {"ok": False, "error": "write-failed"})
+            self._json(200, {"ok": True, "removed": 1, "file": single})
+            return
+        removed = 0
+        for name in os.listdir(target) if os.path.isdir(target) else []:
+            if name.startswith("."):
+                continue
+            full = os.path.join(target, name)
+            try:
+                if os.path.isfile(full) and re.search(r"\.(html|md)$", name, re.I):
+                    os.remove(full)
+                    removed += 1
+            except OSError:
+                pass
+        self._json(200, {"ok": True, "removed": removed})
+
     def _api_add_folder(self):
         """Members with the password add a shared folder; everyone on the LAN sees it."""
         body = self._read_json_body()
-        if str(body.get("password", "")) != _settings_pass:
+        if not _pass_ok(body.get("password", "")):
             return self._json(200, {"ok": False, "error": "wrong-password"})
         name = str(body.get("name") or "").strip()
         path = str(body.get("path") or "").strip().replace("\\", "/").strip("/")
@@ -402,15 +656,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # A mount id may arrive as the bare id or as the absolute folder path
         # the browser stored in display; resolve both to a mount id.
         base = path.strip("/")
-        if base not in _mounts:
+        with _mounts_lock:
+            mounts = dict(_mounts)
+        if base not in mounts:
             real = os.path.realpath(path) if os.path.isabs(path) else ""
             if real:
-                for mid, mpath in _mounts.items():
+                for mid, mpath in mounts.items():
                     if os.path.realpath(mpath) == real:
                         base = mid
                         break
-        base = base if base in _mounts else ""
-        if base:
+        base = base if base in mounts else ""
+        segments = path.split("/")
+        if segments[0] == EXT_PREFIX:
+            # "_ext/<id>/...": what 📂 returns for a folder outside the project.
+            mounted = mounts.get(segments[1]) if len(segments) > 1 else None
+            full = os.path.join(mounted, *segments[2:]) if mounted else ""
+            if (any(os.path.splitdrive(s)[0] for s in segments[2:])
+                    or not os.path.isdir(full) or _parts_within(full, mounted) is None):
+                return self._json(200, {"ok": False, "error": "not-found"})
+            url = path + "/"
+            display = ""
+        elif base:
             # Existing mount: served at /_ext/<id>/ for everyone on the LAN.
             url = f"{EXT_PREFIX}/{base}/"
             display = base
@@ -429,15 +695,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": False, "error": "is-root"})
             url = path.rstrip("/") + "/"
             display = ""
-        # Reuse the existing entry (and its icon/order) when the path is already shared.
+        # The Upload folder is built in by the UI — it never joins the shared
+        # list, but its display name is stored under a fixed id so every member
+        # on the LAN sees the same name.
+        if url == UPLOAD_DIR + "/":
+            fid, _, _ = register_shared_folder(name or "Upload", {"path": url})
+            self._json(200, {"ok": True, "id": fid, "name": name or "Upload",
+                             "path": url, "upload": True})
+            return
+        # "id" means: change the path of that shared folder, don't add another.
         entry = {"path": url, "type": ftype, "display": display}
-        for k, v in load_shared_folders().items():
-            if isinstance(v, dict) and v.get("path") == url:
-                entry = dict(v)
-                break
-        fid = register_shared_folder(name or os.path.basename(path.rstrip("/")) or path, entry)
-        self._json(200, {"ok": True, "id": fid, "name": name or fid, "path": url,
-                         "type": ftype, "display": display})
+        if isinstance(body.get("icon"), str) and body["icon"]:
+            entry["icon"] = body["icon"][:16]
+        fid, stored, err = register_shared_folder(
+            name or os.path.basename(path.rstrip("/")) or path,
+            entry,
+            str(body.get("id") or "") or None,
+        )
+        if err:
+            return self._json(200, {"ok": False, "error": err})
+        self._json(200, {"ok": True, "id": fid, "name": stored["name"], "path": url,
+                         "type": stored.get("type", ftype),
+                         "display": stored.get("display", "")})
 
 
 class Server(socketserver.ThreadingTCPServer):
@@ -480,11 +759,14 @@ def _check_stale_pid():
 
 def main():
     global ALLOW_LOCAL_PICKER
+    ensure_config()
     port, host = load_config()
     ALLOW_LOCAL_PICKER = load_allow_local_picker()
     global _settings_pass, _settings_kind
     _settings_pass, _settings_kind = load_password()
     _mounts.update(load_mounts())
+    # The pinned Upload section lists uploads/ before anything is uploaded.
+    os.makedirs(os.path.join(os.getcwd(), UPLOAD_DIR), exist_ok=True)
 
     # Check for stale PID from a previous run before writing our own
     _check_stale_pid()
