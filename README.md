@@ -85,4 +85,5 @@ Muốn máy khác trong mạng LAN truy cập: dùng `http://<IP máy chạy ser
 | `server.py` | Server HTTP (UTF-8, API chia sẻ folder + mật khẩu, mount thư mục ngoài `/api/pick-folder`) |
 | `index.html` | Trang chính: danh sách tài liệu, tìm kiếm, cài đặt folder |
 | `doc-viewer.html` | Trang đọc `.md` (render markdown, highlight code) |
-| `assets/css/` | CSS dùng chung và theme |
+| `assets/css/` | CSS dùng chung, CSS của doc-viewer và theme |
+| `assets/js/doc-viewer/` | JavaScript của `doc-viewer.html` (core, markdown, toc, ui, files, app) |

@@ -134,8 +134,8 @@ body {
   padding: 0 20px;
   transition: height var(--transition), border var(--transition),
               border-radius var(--transition), box-shadow var(--transition),
-              margin var(--transition), width var(--transition),
-              max-width var(--transition), padding var(--transition),
+              margin var(--toc-slide), width var(--toc-slide),
+              max-width var(--transition), padding var(--toc-slide),
               top var(--transition);
 }
 
@@ -369,12 +369,16 @@ body {
   border-bottom: 2px solid var(--ink);
 }
 
-/* TOC modal — comic panel */
-.toc-modal {
-  background: var(--bg-card) !important;
-  border: 2px solid var(--border) !important;
-  border-radius: var(--radius) !important;
-  box-shadow: 8px 8px 0 var(--comic-shadow) !important;
+/* TOC sidebar — comic panel */
+.toc-panel {
+  background: var(--bg-card);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 4px 4px 0 var(--comic-shadow);
+}
+
+@media (max-width: 899px) {
+  .toc-panel { border-radius: 0; }
 }
 
 .toc-header {
