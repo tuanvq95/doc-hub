@@ -1,0 +1,518 @@
+/* ═══════════════════════════════════════════
+   Theme tokens
+   ═══════════════════════════════════════════ */
+:root {
+  --bg: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-code: #f8fafc;
+  --bg-code-header: #f1f5f9;
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --accent: #6366f1;
+  --accent-soft: #eef2ff;
+  --accent-hover: #4f46e5;
+  --accent-glow: rgba(99,102,241,0.12);
+  --border: #e2e8f0;
+  --border-light: #f1f5f9;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -2px rgba(0,0,0,0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -4px rgba(0,0,0,0.04);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 16px;
+  --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --content-width: 1100px;
+  --header-height: 60px;
+}
+
+/* Explicit dark mode override (set via data-theme="dark") */
+[data-theme="dark"] {
+  --bg: #0f1320 !important;
+  --bg-secondary: #131926 !important;
+  --bg-card: #161d2e !important;
+  --bg-code: #0f1525 !important;
+  --bg-code-header: #131926 !important;
+  --text: #e2e8f0 !important;
+  --text-secondary: #94a3b8 !important;
+  --text-muted: #64748b !important;
+  --accent: #818cf8 !important;
+  --accent-soft: #1e1b4b !important;
+  --accent-hover: #a5b4fc !important;
+  --accent-glow: rgba(129,140,248,0.12) !important;
+  --border: #1e293b !important;
+  --border-light: #162032 !important;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3) !important;
+  --shadow: 0 1px 3px rgba(0,0,0,0.4) !important;
+  --shadow-md: 0 4px 6px rgba(0,0,0,0.4) !important;
+  --shadow-lg: 0 10px 15px rgba(0,0,0,0.5) !important;
+}
+
+/* ═══════════════════════════════════════════
+   Reader header — two-line title lockup
+   ═══════════════════════════════════════════ */
+.reader-title-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.reader-title-group .reader-title {
+  flex: none;
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+.reader-title-group .reader-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════
+   Reset & base
+   ═══════════════════════════════════════════ */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--header-height) + 20px);
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.72;
+  font-size: 16px;
+  min-height: 100vh;
+  transition: background var(--transition), color var(--transition);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ═══════════════════════════════════════════
+   Header
+   ═══════════════════════════════════════════ */
+/* ═══════════════════════════════════════════
+   TOC sidebar — fixed on the left, stays put while the page scrolls
+   ═══════════════════════════════════════════ */
+:root {
+  --toc-width: max(280px, 20vw);                /* 20% of the screen, never below 280px */
+  --toc-gap: 2.5vh;                             /* same gap top, bottom, left → 95% height */
+  --toc-offset: calc(var(--toc-gap) + var(--toc-width) + 12px); /* space the content gives up */
+  --toc-slide: 0.35s ease;                      /* panel, header and content move together */
+}
+
+.toc-panel {
+  position: fixed;
+  top: var(--toc-gap);    /* covers only the header's left padding, not its buttons */
+  bottom: var(--toc-gap);
+  left: var(--toc-gap);
+  z-index: 90;
+  width: var(--toc-width);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(calc(-100% - var(--toc-gap) - 12px));
+  visibility: hidden;
+  transition: transform var(--toc-slide), visibility var(--toc-slide);
+}
+
+body.toc-open .toc-panel {
+  transform: none;
+  visibility: visible;
+}
+
+.toc-backdrop { display: none; }
+
+/* Wide screens: the content moves right instead of being covered.
+   The padding sits on #readerView so header and content share one box:
+   a % --reader-width then resolves to the same width for both. */
+#readerView { transition: padding var(--toc-slide); }
+
+@media (min-width: 900px) {
+  body.toc-open #readerView { padding-left: var(--toc-offset); padding-right: 16px; }
+
+  /* At the top of the page the bar stays full width; only its left side slides */
+  body.toc-open #readerView:not(.scrolled) .reader-header {
+    margin-left: calc(-1 * var(--toc-offset));
+    margin-right: -16px;
+    padding-left: calc(var(--toc-offset) + 20px);
+  }
+}
+
+/* Narrow screens: full-height drawer over the content */
+@media (max-width: 899px) {
+  .toc-panel {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 200;
+    width: min(300px, 85vw);
+    border-radius: 0;
+  }
+
+  body.toc-open .toc-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 190;
+    background: rgba(15,23,42,0.55);
+  }
+}
+
+.toc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.toc-header h3 {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  margin: 0;
+}
+
+.toc-close {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.toc-close:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.toc-close svg { width: 16px; height: 16px; }
+
+.toc-body {
+  padding: 12px 10px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;  /* scrolling the list must not scroll the page */
+  flex: 1;
+  min-height: 0;
+}
+
+.toc-body .toc-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.toc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.toc-list li {
+  margin: 0;
+}
+
+.toc-list a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition);
+  line-height: 1.4;
+}
+
+.toc-list a:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.toc-list a .toc-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background var(--transition);
+}
+
+.toc-list a:hover .toc-dot,
+.toc-list a.active .toc-dot {
+  background: var(--accent);
+}
+
+/* Section currently being read */
+.toc-list a.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.toc-list .toc-h2 a { font-weight: 600; font-size: 14.5px; }
+.toc-list .toc-h3 a { padding-left: 24px; font-size: 13.5px; }
+.toc-list .toc-h4 a { padding-left: 36px; font-size: 13px; }
+.toc-list .toc-h5 a { padding-left: 48px; font-size: 12.5px; }
+.toc-list .toc-h6 a { padding-left: 60px; font-size: 12px; }
+
+/* ═══════════════════════════════════════════
+   Views
+   ═══════════════════════════════════════════ */
+.view { display: none; }
+.view.active { display: block; }
+
+
+/* ═══════════════════════════════════════════
+   List view — file grid
+   ═══════════════════════════════════════════ */
+.list-view {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 56px 24px 80px;
+}
+
+/* Tablet / small laptop */
+@media (max-width: 1024px) {
+  .list-view { padding: 44px 20px 64px; }
+}
+
+.list-view .hero {
+  text-align: center;
+  margin-bottom: 44px;
+}
+
+.list-view .hero h1 {
+  font-size: 34px;
+  font-weight: 800;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, var(--accent) 0%, #a855f7 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.02em;
+}
+
+.list-view .hero p {
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.list-view .file-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.list-view .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+}
+
+/* List mode — single column vertical list */
+.list-view .grid.list-mode {
+  grid-template-columns: 1fr;
+  max-width: 720px;
+  margin: 0 auto;
+  gap: 10px;
+}
+
+.list-view .grid.list-mode .file-card {
+  padding: 14px 18px;
+  animation: none;
+  opacity: 1;
+}
+
+.list-view .grid.list-mode .file-card .card-icon {
+  width: 36px;
+  height: 36px;
+  font-size: 16px;
+}
+
+.list-view .grid.list-mode .file-card .card-title {
+  font-size: 14px;
+}
+
+.file-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all var(--transition);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  color: var(--text);
+  position: relative;
+  overflow: hidden;
+  opacity: 0;
+  animation: cardIn 0.35s ease-out forwards;
+}
+
+.file-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: linear-gradient(180deg, var(--accent), #a855f7);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform var(--transition);
+}
+
+.file-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--accent);
+}
+
+.file-card:hover::before {
+  transform: scaleY(1);
+}
+
+.file-card:active {
+  transform: translateY(0);
+}
+
+.file-card .card-icon {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.08));
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.file-card .card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-card .card-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 5px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.file-card .card-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Empty state */
+.empty-state {
+  text-align: center;
+  padding: 80px 24px;
+  color: var(--text-muted);
+}
+
+.empty-state .empty-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty-state p {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.empty-state .hint {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+/* ── Reader body (doc-viewer specific — MD reader only) ── */
+
+/* ═══════════════════════════════════════════
+   Reader view — single column, clean layout
+   ═══════════════════════════════════════════ */
+.reader-view {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  transition: padding 0.35s ease;
+}
+
+/* When scrolled, the header becomes a floating card that shrinks to the
+   content column width (--reader-width) instead of staying full-width */
+#readerView.scrolled .reader-header {
+  width: calc(min(var(--reader-width, 1024px), 100%) - 24px);
+  padding: 0 12px;
+}
+
+/* Header: full-width on load; narrows to the content column once scrolled
+   (see the .scrolled rule below + doc-viewer-comic.css) */
+
+/* Content wrapper — width controlled by toggle */
+.reader-content {
+  max-width: var(--reader-width, 1024px);
+  margin: 20px auto 0;
+  transition: max-width 0.35s ease, margin 0.35s ease;
+}
+
+/* Document card — visually separates content from page background */
+.doc-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 40px 48px 56px;
+  transition: max-width 0.35s ease;
+}
+
+/* markdown content area */
