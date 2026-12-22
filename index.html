@@ -2010,3 +2010,357 @@ function removeFolder(id) {
   if (folders.length === 0) renderSections();
   renderFolderList();
 }
+
+const DEFAULT_NEW_NAME = 'Folder mới';
+
+// Asks the local server to open a native folder dialog; resolves to
+// { path, name } (server-relative) or { cancelled: true }; throws Error(message) otherwise.
+async function pickFolderOnPC(currentPath, password) {
+  let res, data = null;
+  try {
+    res = await fetch('api/pick-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // password: localhost is trusted without it; LAN members need it.
+      body: JSON.stringify({ path: currentPath || '', password: password || gateSession().pass || '' })
+    });
+  } catch (e) {
+    throw new Error('Không kết nối được server.');
+  }
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!data) {
+    throw new Error('Server chưa hỗ trợ chọn thư mục (HTTP ' + res.status + '). Hãy khởi động lại server.py bản mới.');
+  }
+  if (data.ok) return data;
+  switch (data.error) {
+    case 'cancelled': return { cancelled: true };
+    case 'disabled':
+      throw new Error('Server đang tắt tính năng chọn thư mục máy (allowLocalPicker=false trong config.json).');
+    case 'is-root':
+      throw new Error('Không chọn chính thư mục gốc của server, hãy chọn một thư mục con.');
+    case 'busy': throw new Error('Đang có một hộp thoại chọn thư mục khác đang mở.');
+    case 'forbidden': throw new Error('Chỉ chọn được thư mục khi mở trang bằng localhost trên chính máy chạy server.');
+    case 'wrong-password': throw new Error('Sai mật khẩu cài đặt — cần đúng mật khẩu để chọn thư mục từ máy khác.');
+    case 'timeout': throw new Error('Hết thời gian chờ chọn thư mục.');
+    case 'no-dialog': throw new Error('Server không mở được hộp thoại chọn thư mục (thiếu tkinter?).');
+    default: throw new Error('Lỗi: ' + data.error);
+  }
+}
+
+// Saves the Upload folder's display name on the server (entry "_uploads"):
+// everyone on the LAN then sees the same name. Requires the settings password.
+async function saveUploadNameServer(name) {
+  const d = await apiPost('folders', {
+    password: gateSession().pass || '',
+    name: name, path: UPLOAD_PATH
+  });
+  if (!d.ok) throw new Error(d.error === 'wrong-password' ? 'Sai mật khẩu cài đặt.' : 'Server từ chối.');
+}
+
+// Adds a shared folder through the server: every member on the LAN gets it.
+// Resolves to the created shared folder entry, or throws Error(message).
+async function addSharedFolder(name, path, type, id, icon) {
+  const d = await apiPost('folders', {
+    password: gateSession().pass || '',
+    name: name, path: path, type: type, id: id, icon: icon
+  });
+  if (!d.ok) {
+    switch (d.error) {
+      case 'wrong-password': throw new Error('Sai mật khẩu cài đặt.');
+      case 'no-path': throw new Error('Chưa nhập đường dẫn folder.');
+      case 'bad-path': throw new Error('Đường dẫn không hợp lệ.');
+      case 'not-found': throw new Error('Không tìm thấy folder "' + path + '" trên server.');
+      case 'is-root': throw new Error('Không thể chọn chính thư mục gốc của server.');
+      case 'disabled': throw new Error('Server đang tắt tính năng thêm folder.');
+      case 'gone': throw new Error('Folder này đã bị xóa khỏi danh sách chia sẻ, hãy tải lại trang.');
+      case 'already-shared': throw new Error('Đường dẫn này đã được chia sẻ ở một folder khác.');
+      default: throw new Error('Server trả lỗi: ' + d.error);
+    }
+  }
+  return d;
+}
+
+// Registers on the server, then refreshes the shared list. With an id, that
+// shared folder is updated instead of a new one being added.
+async function addFolderShared(name, path, type, id, icon) {
+  const d = await addSharedFolder(name, path, type, id, icon);
+  await refreshSharedFolders();
+  return d;
+}
+
+// ── Upload single files ──
+// Every upload lands in server dir uploads/. The Upload folder itself is not
+// stored on the server: the upload card always renders first in the index and
+// in settings, and its name box renames it on screen. Its display name is a
+// shared setting on the server (uploads folder entry in shared-folders.json),
+// so everyone on the LAN sees the same name.
+const UPLOAD_PATH = 'uploads/';
+
+// The Upload folder name the member types in the settings card is the single
+// source of truth; refreshSharedFolders() only adopts it while no one is
+// typing, otherwise the name the server has (everyone else's edit).
+let uploadDisplayName = '';
+function effectiveUploadName() {
+  const el = document.getElementById('uploadName');
+  const typed = el ? (el.value || '').trim() : '';
+  return typed || uploadDisplayName || 'Upload';
+}
+
+function debounce(fn, ms) {
+  let t = null;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function setUploadMsg(text, kind) {
+  const m = document.getElementById('uploadMsg');
+  m.textContent = text || '';
+  m.dataset.kind = kind || '';
+  m.hidden = !text;
+  // "Đang upload…" and success lines hide themselves; errors stay until the
+  // next upload replaces them, so the member can read what went wrong.
+  clearTimeout(m._timer);
+  if (text && kind !== 'error') {
+    m._timer = setTimeout(() => { if (m.dataset.kind === kind) m.hidden = true; }, 4000);
+  }
+}
+
+const UPLOAD_ERRORS = {
+  'wrong-password': 'Sai mật khẩu cài đặt.',
+  'too-large': 'File quá lớn (tối đa 50MB).',
+  'bad-type': 'Chỉ hỗ trợ file .html / .md.',
+  'bad-name': 'Tên folder hoặc tên file không hợp lệ.',
+  'bad-length': 'Không xác định được dung lượng file.',
+  'write-failed': 'Server không ghi được file.'
+};
+
+let uploading = false;
+
+async function sendUpload(file, overwrite) {
+  const res = await fetch('api/upload?file=' + encodeURIComponent(file.name) + (overwrite ? '&overwrite=1' : ''), {
+    method: 'POST',
+    headers: { 'X-Password': encodeURIComponent(gateSession().pass || '') },
+    body: file
+  });
+  try { return await res.json(); } catch (e) {
+    throw new Error('Server chưa hỗ trợ upload — hãy khởi động lại server (manage.cmd) rồi thử lại.');
+  }
+}
+
+async function uploadFiles(fileList) {
+  if (uploading) return;
+  // Both types are always allowed: .html and .md
+  const extRe = /\.(html|md)$/i;
+  const all = Array.from(fileList);
+  const files = all.filter(f => extRe.test(f.name));
+  if (!files.length) { setUploadMsg('Không có file .html / .md nào được chọn.', 'error'); return; }
+  const skipped = all.length - files.length;
+
+  const btn = document.getElementById('uploadBtn');
+  uploading = true;
+  btn.disabled = true;
+  let done = 0;
+  let kept = 0; // existing files the member chose not to overwrite
+  try {
+    for (const file of files) {
+      // Checked here too, so an oversized file is not sent just to be refused.
+      if (file.size > 50 * 1024 * 1024) throw new Error(file.name + ': ' + UPLOAD_ERRORS['too-large']);
+      setUploadMsg('Đang upload ' + (done + kept + 1) + '/' + files.length + ': ' + file.name, 'info');
+      let d = await sendUpload(file, false);
+      if (!d.ok && d.error === 'exists') {
+        if (!confirm('File "' + d.file + '" đã có trong uploads.\nGhi đè file cũ?')) { kept++; continue; }
+        d = await sendUpload(file, true);
+      }
+      if (!d.ok) throw new Error(file.name + ': ' + (UPLOAD_ERRORS[d.error] || ('Lỗi server: ' + d.error)));
+      done++;
+    }
+    setUploadMsg('✅ Đã upload ' + done + ' file' + (kept ? ' (giữ nguyên ' + kept + ' file đã có)' : '') +
+      (skipped ? ' (bỏ qua ' + skipped + ' file không hỗ trợ)' : '') + '.', 'ok');
+  } catch (e) {
+    setUploadMsg(e.message + (done ? ' (đã upload ' + done + ' file trước đó)' : ''), 'error');
+  } finally {
+    uploading = false;
+    btn.disabled = false;
+    document.getElementById('uploadInput').value = '';
+    loadUploadSection();
+  }
+}
+
+// The Upload section always comes first; its name follows the upload card.
+function buildUploadSection() {
+  return buildSection({ id: 'upload', name: effectiveUploadName(), icon: '⬆️', path: UPLOAD_PATH, type: 'html', shared: true });
+}
+
+// Reloads the Upload section. f.id MUST be 'upload' — loadFolderFiles finds
+// the section by id and silently does nothing when it is missing.
+function loadUploadSection() {
+  const f = folders.find(x => x.path === UPLOAD_PATH) ||
+    { id: 'upload', name: '', icon: '⬆️', path: UPLOAD_PATH, type: 'html', shared: true };
+  if (!f.id) f.id = 'upload';
+  loadFolderFiles(f);
+}
+
+function renderSections() {
+  const container = document.getElementById('sectionsContainer');
+  container.innerHTML = '';
+  // Upload section (uploaded files) is always on top, even with no other folders.
+  container.appendChild(buildUploadSection());
+  loadUploadSection();
+  // Only folders with a path are rendered; drafts (＋ Thêm folder, path = '')
+  // stay in settings until the member shares them.
+  folders.forEach((f) => {
+    if (!f.path) return;
+    container.appendChild(buildSection(f));
+    loadFolderFiles(f);
+  });
+  if (!folders.some(f => f.path)) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-state';
+    hint.innerHTML = '<div class="empty-icon">📂</div>' +
+      '<p>Chưa có folder nào</p><p class="hint">Mở Cài đặt (⚙️) để thêm folder tài liệu</p>';
+    container.appendChild(hint);
+  }
+}
+
+// Upload section first paint (before the server reply); the shared name, when
+// it arrives from the server, replaces this per-browser placeholder.
+(function initUploadSection() {
+  const up = buildUploadSection();
+  document.getElementById('sectionsContainer').appendChild(up);
+  loadUploadSection();
+})();
+
+(function initUpload() {
+  const input = document.getElementById('uploadInput');
+  const item = document.getElementById('uploadItem');
+  document.getElementById('uploadBtn').addEventListener('click', () => input.click());
+  const nameEl = document.getElementById('uploadName');
+  nameEl.addEventListener('input', () => { updateUploadName(); syncUploadNameToServer(); });
+  input.addEventListener('change', () => { if (input.files.length) uploadFiles(input.files); });
+  ['dragenter', 'dragover'].forEach(ev => item.addEventListener(ev, (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
+      item.classList.add('drop-active');
+    }
+  }));
+  ['dragleave', 'drop'].forEach(ev => item.addEventListener(ev, () => item.classList.remove('drop-active')));
+  item.addEventListener('drop', (e) => {
+    if (e.dataTransfer && e.dataTransfer.files.length) {
+      e.preventDefault();
+      uploadFiles(e.dataTransfer.files);
+    }
+  });
+})();
+
+// "＋ Thêm folder" creates a LOCAL draft row in settings. It appears on the main
+// screen (this browser only) once it has a path (typed, or picked with 📂); ➕
+// then shares it with everyone.
+function addFolder() {
+  const f = { id: newFolderId(), name: DEFAULT_NEW_NAME, icon: '📁', path: '', type: 'html', shared: false };
+  folders.push(f);
+  saveFolders();
+  renderFolderList();
+  const list = document.getElementById('folderList');
+  list.scrollTop = list.scrollHeight;
+  const syncBtn = list.querySelector('.folder-item:last-child .folder-sync-btn');
+  if (syncBtn) syncBtn.focus();
+}
+
+function buildFolderItem(f) {
+  const item = document.createElement('div');
+  item.className = 'folder-item';
+  item.dataset.id = f.id;
+
+  // Row 1: drag handle, icon, name, delete
+  const row = document.createElement('div');
+  row.className = 'folder-row';
+
+  const handle = document.createElement('span');
+  handle.className = 'drag-handle';
+  handle.textContent = '☰';
+  if (f.shared) {
+    handle.title = 'Thứ tự chỉ áp dụng cho trình duyệt này';
+  } else {
+    handle.title = 'Kéo để đổi vị trí';
+  }
+  handle.setAttribute('aria-hidden', 'true');
+
+  const iconBtn = document.createElement('button');
+  iconBtn.type = 'button';
+  iconBtn.className = 'folder-icon-btn';
+  iconBtn.textContent = f.icon;
+  iconBtn.title = 'Chọn icon';
+  iconBtn.setAttribute('aria-label', 'Chọn icon cho folder ' + folderTitle(f));
+  iconBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openIconPicker(iconBtn, (emoji) => {
+      f.icon = emoji;
+      iconBtn.textContent = emoji;
+      updateSectionHeader(f);
+      if (f.shared) {
+        apiPost('shared-folders', {
+          password: gateSession().pass || '',
+          id: String(f.id).replace(/^sh-/, ''),
+          icon: emoji
+        }).catch(() => { /* offline: keep the local choice */ });
+      } else {
+        saveFolders();
+      }
+    });
+  });
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.className = 'folder-input';
+  nameInput.value = f.name;
+  nameInput.placeholder = 'Tên folder';
+  nameInput.setAttribute('aria-label', 'Tên hiển thị của folder');
+  const syncName = debounce(() => {
+    apiPost('shared-folders', {
+      password: gateSession().pass || '',
+      id: String(f.id).replace(/^sh-/, ''),
+      name: f.name
+    }).catch(() => { /* offline: keep the local choice */ });
+  }, 400);
+  nameInput.addEventListener('input', () => {
+    f.name = nameInput.value;
+    updateSectionHeader(f);
+    if (f.shared) syncName();
+    else saveFolders();
+  });
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'folder-del';
+  delBtn.title = 'Xóa folder khỏi danh sách';
+  delBtn.setAttribute('aria-label', 'Xóa folder ' + folderTitle(f));
+  // SVG trash icon — same look as the upload card's delete button
+  delBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
+    '<line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+  delBtn.addEventListener('click', () => removeFolder(f.id));
+
+  row.append(handle, iconBtn, nameInput, delBtn);
+
+  // Row 2: path — shared folders type their path (mounted on the server for
+  // everyone); local folders pick a folder on the server machine with 📂.
+  const pathRow = document.createElement('div');
+  pathRow.className = 'folder-meta';
+  const pathLabel = document.createElement('label');
+  pathLabel.textContent = f.shared ? 'Đường dẫn (đồng bộ cả nhóm)' : 'Đường dẫn';
+  const pathInput = document.createElement('input');
+  pathInput.type = 'text';
+  pathInput.className = 'folder-input path';
+  pathInput.value = f.display || f.path;
+  pathInput.placeholder = f.shared ? 'vd: docs/huong-dan/' : 'Bấm 📂 để chọn thư mục';
+  pathInput.title = f.display || f.path;
+  pathInput.spellcheck = false;
+
+  const pathMsg = document.createElement('div');
+  pathMsg.className = 'folder-msg';
+  pathMsg.setAttribute('role', 'status');
+  pathMsg.hidden = true;
+  const setMsg = (text, kind) => {
+    pathMsg.textContent = text || '';
+    pathMsg.dataset.kind = kind || '';
+    pathMsg.hidden = !text;
+  };
