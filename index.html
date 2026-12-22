@@ -1663,3 +1663,350 @@ function syncDeleteButtons() {
   document.querySelectorAll('.card-delete-btn')
     .forEach(b => { b.style.display = sharedUnlocked ? '' : 'none'; });
 }
+
+// Deletes one file from uploads/ after a confirm (needs the settings password).
+async function deleteOneUploadFile(file) {
+  // Drop focus first: a button keeps :focus styles while the dialog is open,
+  // which would leave it red after the user presses Cancel.
+  if (document.activeElement) document.activeElement.blur();
+  if (!confirm('Xóa file "' + file.display + '"?\n(File sẽ bị xóa vĩnh viễn khỏi thư mục uploads trên server)')) return;
+  let pass = gateSession().pass || '';
+  try {
+    let d;
+    try {
+      d = await apiPost('uploads/delete', { password: pass, file: file.name });
+    } catch (e) {
+      throw new Error('không kết nối được server.');
+    }
+    if (d.ok) {
+      toast('🗑️ Đã xóa "' + file.display + '" khỏi uploads.', 'ok');
+      loadUploadSection();
+      return;
+    }
+    if (d.error !== 'wrong-password') {
+      throw new Error(d.error === 'not-found' ? 'file không còn trên server.' : 'server từ chối xóa.');
+    }
+    // The button is only visible when unlocked, so a wrong-password here means
+    // the password changed elsewhere: ask for it, then re-check the gate.
+    const entered = prompt('Mật khẩu cài đặt đã đổi — nhập mật khẩu mới để xóa:\n(bấm Hủy để bỏ qua)');
+    if (entered === null || entered === '') return;
+    const v = await apiPost('verify-password', { password: entered }).catch(() => null);
+    if (!v || !v.ok) throw new Error('sai mật khẩu cài đặt.');
+    pass = entered;
+    gateStore(entered);
+    sharedUnlocked = true;
+    applyGateState(); // re-sync delete buttons (now visible)
+    d = await apiPost('uploads/delete', { password: pass, file: file.name });
+    if (!d.ok) throw new Error(d.error === 'not-found' ? 'file không còn trên server.' : 'server từ chối xóa.');
+    toast('🗑️ Đã xóa "' + file.display + '" khỏi uploads.', 'ok');
+    loadUploadSection();
+  } catch (e) {
+    toast('❌ Không xóa được: ' + e.message, 'error');
+  }
+}
+
+// Toast notification — used for delete results (the settings drawer may be closed).
+function toast(text, kind) {
+  let t = document.getElementById('deleteToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'deleteToast';
+    t.className = 'delete-toast';
+    t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.dataset.kind = kind || '';
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ═══════════════════════════════════════════
+// Folder browser: breadcrumb + subfolders and files of the current folder
+// ═══════════════════════════════════════════
+function renderCrumbs(f, s, nav, show) {
+  const bar = s.querySelector('.crumbs');
+  bar.innerHTML = '';
+  bar.hidden = !show;
+  const parts = [{ label: folderTitle(f), nav: [] }]
+    .concat(nav.map((name, i) => ({ label: name, nav: nav.slice(0, i + 1) })));
+  parts.forEach((p, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      sep.textContent = '/';
+      bar.appendChild(sep);
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'crumb';
+    b.textContent = p.label;
+    b.title = p.label;
+    if (i === parts.length - 1) b.setAttribute('aria-current', 'page');
+    else b.addEventListener('click', () => openDir(f, s, p.nav));
+    bar.appendChild(b);
+  });
+}
+
+function makeFolderCard(name, i, onOpen) {
+  const card = createCard({ display: '', icon: '📁', date: '' }, i, onOpen, null, 'Thư mục');
+  card.classList.add('folder-card');
+  card.setAttribute('aria-label', 'Mở thư mục ' + name);
+  card.dataset.search = name.toLowerCase();
+  card.querySelector('.card-title').textContent = name;
+  return card;
+}
+
+async function openDir(f, s, nav) {
+  const seq = s._loadSeq;
+  const navSeq = (s._navSeq = (s._navSeq || 0) + 1);
+  const grid = s.querySelector('.grid');
+  const msg = (text) => {
+    grid.innerHTML = '';
+    const m = document.createElement('div');
+    m.className = 'dir-msg';
+    m.textContent = text;
+    grid.appendChild(m);
+  };
+
+  const dirPath = f.path + nav.map(n => n + '/').join('');
+  try {
+    const res = await fetch(encPath(dirPath));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const { dirs, files } = parseListing(await res.text(), f, dirPath);
+    if (seq !== s._loadSeq || navSeq !== s._navSeq) return;
+
+    renderCrumbs(f, s, nav, nav.length > 0 || dirs.length > 0);
+    s.querySelector('.sec-noresults').style.display = 'none';
+    if (!dirs.length && !files.length) {
+      if (nav.length === 0) showEmptyFolder(f, s);
+      else {
+        s.querySelector('.sec-empty').style.display = 'none';
+        s.querySelector('.sec-count').textContent = '0 tài liệu';
+        msg('Thư mục này trống');
+      }
+      return;
+    }
+
+    s.querySelector('.sec-empty').style.display = 'none';
+    s.querySelector('.sec-count').textContent =
+      (dirs.length ? dirs.length + ' thư mục · ' : '') + files.length + ' tài liệu';
+    grid.innerHTML = '';
+    dirs.forEach((name, i) => grid.appendChild(makeFolderCard(name, Math.min(i, 8), () => openDir(f, s, nav.concat(name)))));
+    files.forEach((file, i) => grid.appendChild(makeFileCard(f, file, Math.min(dirs.length + i, 8))));
+    applySearch();
+  } catch (err) {
+    if (seq !== s._loadSeq || navSeq !== s._navSeq) return;
+    console.error('Failed to load folder ' + dirPath + ':', err);
+    if (nav.length === 0) {
+      showSectionMessage(s, 'Không thể tải danh sách file', 'Kiểm tra đường dẫn "' + f.path + '" và server đang chạy. Lỗi: ' + err.message);
+    } else {
+      renderCrumbs(f, s, nav, true);
+      s.querySelector('.sec-empty').style.display = 'none';
+      msg('Không thể tải thư mục: ' + err.message);
+    }
+  }
+}
+
+function applyViewToSection(s) {
+  s.querySelector('.grid').classList.toggle('list-mode', viewMode === 'list');
+}
+
+function syncSectionOrder() {
+  const container = document.getElementById('sectionsContainer');
+  folders.forEach(f => { const s = sectionEl(f.id); if (s) container.appendChild(s); });
+}
+
+function loadFileList() {
+  renderSections();
+}
+
+// ═══════════════════════════════════════════
+// Settings drawer
+// ═══════════════════════════════════════════
+function isSettingsOpen() {
+  return document.getElementById('settingsPanel').classList.contains('open');
+}
+
+function openSettings() {
+  document.getElementById('settingsPanel').classList.add('open');
+  document.getElementById('settingsOverlay').classList.add('open');
+  document.getElementById('settingsBtn').setAttribute('aria-expanded', 'true');
+  applyGateState();
+  const closeBtn = document.querySelector('#settingsPanel .settings-close');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+}
+
+function closeSettings() {
+  closeIconPicker();
+  document.getElementById('settingsPanel').classList.remove('open');
+  document.getElementById('settingsOverlay').classList.remove('open');
+  const btn = document.getElementById('settingsBtn');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.focus({ preventScroll: true });
+}
+
+function toggleSettings() {
+  if (isSettingsOpen()) closeSettings(); else openSettings();
+}
+
+// ═══════════════════════════════════════════
+// Settings password gate
+// The server checks the password; this tab remembers it for the session.
+// It is changed from inside the panel (see changePassword).
+// ═══════════════════════════════════════════
+function gateSession() {
+  try { return JSON.parse(sessionStorage.getItem(GATE_KEY)) || {}; } catch (e) { return {}; }
+}
+
+function gateStore(pass) {
+  try { sessionStorage.setItem(GATE_KEY, JSON.stringify({ pass: pass })); } catch (e) { /* ignore */ }
+}
+
+function gateClear() {
+  try { sessionStorage.removeItem(GATE_KEY); } catch (e) { /* ignore */ }
+}
+
+function applyGateState() {
+  const gate = document.getElementById('passwordGate');
+  const body = document.getElementById('settingsBody');
+  if (!gate || !body) return;
+  const showGate = !sharedUnlocked;
+  // Toggle visibility AND the inline `display` (class-based CSS would beat
+  // the hidden attribute otherwise), so the gate really disappears on unlock.
+  gate.style.display = showGate ? 'flex' : 'none';
+  body.style.display = showGate ? 'none' : 'flex';
+  // Card delete buttons follow the same gate: visible only when unlocked.
+  syncDeleteButtons();
+  const lockBtn = document.getElementById('settingsLockBtn');
+  if (lockBtn) lockBtn.style.display = showGate ? 'none' : 'inline-block';
+  if (!showGate) {
+    renderFolderList();
+    return;
+  }
+  const input = document.getElementById('gateInput');
+  const msg = document.getElementById('gateMsg');
+  if (input) input.value = '';
+  if (msg) { msg.textContent = ''; msg.className = 'gate-msg'; }
+  setTimeout(() => { if (input) input.focus(); }, 60);
+}
+
+async function submitGate() {
+  const input = document.getElementById('gateInput');
+  const msg = document.getElementById('gateMsg');
+  const btn = document.getElementById('gateBtn');
+  const pass = (input && input.value) || '';
+  if (!pass) {
+    if (msg) { msg.textContent = 'Hãy nhập mật khẩu.'; msg.className = 'gate-msg error'; }
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const d = await apiPost('verify-password', { password: pass });
+    if (d.ok) {
+      sharedUnlocked = true;
+      gateStore(pass);
+      applyGateState();
+    } else {
+      if (msg) { msg.textContent = 'Sai mật khẩu.'; msg.className = 'gate-msg error'; }
+      if (input) { input.value = ''; input.focus(); }
+    }
+  } catch (e) {
+    if (msg) { msg.textContent = 'Không kết nối được server.'; msg.className = 'gate-msg error'; }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Lock again: forget the password so the gate shows and asks for it anew
+// (next F5 / tab close also asks, since the session copy is gone).
+function lockSettings() {
+  gateClear();
+  sharedUnlocked = false;
+  applyGateState();
+}
+
+// Change password from inside the settings panel (after unlock).
+async function changePassword() {
+  const input = document.getElementById('pwdNewInput');
+  const msg = document.getElementById('pwdMsg');
+  const pass = (input && input.value) || '';
+  const showMsg = (text, kind) => {
+    if (!msg) return;
+    msg.textContent = text;
+    msg.dataset.kind = kind || '';
+    msg.hidden = !text;
+  };
+  if (!pass) return showMsg('Nhập mật khẩu mới.', 'error');
+  try {
+    // The remembered pass authenticates us for LAN members; on the server
+    // machine localhost is always allowed to change it.
+    const d = await apiPost('set-password', {
+      newPassword: pass,
+      password: gateSession().pass || ''
+    });
+    if (d.ok) {
+      gateStore(pass);
+      if (input) input.value = '';
+      showMsg('Đã đổi mật khẩu. Báo cho các thành viên khác biết mật khẩu mới.', 'ok');
+    } else {
+      showMsg(d.error === 'wrong' ? 'Sai mật khẩu hiện tại.' : 'Không đổi được mật khẩu.', 'error');
+    }
+  } catch (e) {
+    showMsg('Không kết nối được server.', 'error');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const gateInput = document.getElementById('gateInput');
+  if (gateInput) {
+    gateInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitGate(); });
+  }
+  // Know before anything renders whether the local folder picker is on, so
+  // the 📂 button can be hidden instead of erroring when clicked.
+  fetch('api/config').then((r) => r.json()).then((d) => {
+    if (d && typeof d.allowLocalPicker === 'boolean') localPickerEnabled = d.allowLocalPicker;
+    if (isSettingsOpen()) renderFolderList();
+  }).catch(() => { /* offline: assume enabled */ });
+  // Restore the session unlock (same tab), then pull the shared folder list.
+  if (gateSession().pass) sharedUnlocked = true;
+  if (sharedUnlocked) {
+    apiPost('verify-password', { password: gateSession().pass }).then((d) => {
+      if (!d || !d.ok) { sharedUnlocked = false; gateClear(); syncDeleteButtons(); }
+    }).catch(() => { /* offline: keep session state */ });
+  }
+  refreshSharedFolders().then(() => {
+    // Re-pull the shared list a moment later in case another member just edited it.
+    setTimeout(refreshSharedFolders, 15000);
+  });
+});
+
+function removeFolder(id) {
+  const f = folders.find(x => x.id === id);
+  if (!f) return;
+  const scope = f.shared
+    ? 'khỏi danh sách chia sẻ của CẢ NHÓM?\n(File thật trên ổ đĩa không bị xóa)'
+    : 'khỏi danh sách?\n(File thật trên ổ đĩa không bị xóa)';
+  if (!confirm('Xóa folder "' + folderTitle(f) + '" ' + scope)) return;
+
+  if (f.shared) {
+    apiPost('shared-folders', {
+      password: gateSession().pass || '',
+      id: String(id).replace(/^sh-/, ''),
+      delete: true
+    }).then(async (d) => {
+      if (!d.ok) throw new Error(d.error === 'wrong-password' ? 'Sai mật khẩu.' : 'Server từ chối.');
+      await refreshSharedFolders();
+    }).catch((err) => alert('Không xóa được folder chia sẻ: ' + err.message));
+    return;
+  }
+
+  folders = folders.filter(x => x.id !== id);
+  saveFolders();
+  const s = sectionEl(id);
+  if (s) s.remove();
+  if (folders.length === 0) renderSections();
+  renderFolderList();
+}
