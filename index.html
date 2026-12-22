@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Document View</title>
+<title>Doc Hub – Thư viện tài liệu</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
 
 <!-- Google Fonts: Noto Sans hỗ trợ đầy đủ tiếng Việt + Nhật -->
@@ -701,6 +701,70 @@ body {
   box-shadow: 0 0 0 var(--comic-shadow);
 }
 
+/* Delete button on Upload-folder file cards */
+.card .card-delete-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 13px;
+  background: var(--bg-card);
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.card .card-delete-btn svg { width: 14px; height: 14px; color: var(--text-secondary); }
+.card .card-delete-btn:hover,
+.card .card-delete-btn:focus {
+  border-color: #dc2626;
+  background: #fee2e2;
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 #dc2626;
+}
+.card .card-delete-btn:hover svg,
+.card .card-delete-btn:focus svg { color: #dc2626; }
+.card .card-delete-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 var(--comic-shadow);
+}
+
+/* Toast — delete results shown even when the settings drawer is closed */
+.delete-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translate(-50%, 16px);
+  z-index: 400;
+  max-width: min(480px, calc(100vw - 32px));
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 3px 3px 0 var(--comic-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.delete-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.delete-toast[data-kind="ok"] { border-color: #16a34a; box-shadow: 3px 3px 0 #16a34a; }
+.delete-toast[data-kind="error"] { border-color: #dc2626; box-shadow: 3px 3px 0 #dc2626; }
+
+@media (prefers-color-scheme: dark) {
+  .card .card-delete-btn:hover,
+  .card .card-delete-btn:focus { background: #450a0a; }
+}
+[data-theme="dark"] .card .card-delete-btn:hover,
+[data-theme="dark"] .card .card-delete-btn:focus { background: #450a0a !important; }
+
 .card:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
@@ -850,13 +914,6 @@ body {
 .gate-btn:disabled { opacity: 0.6; cursor: default; }
 .gate-msg { min-height: 18px; font-size: 12.5px; color: var(--text-secondary); }
 .gate-msg.error { color: #dc2626; }
-.gate-hint {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px 12px;
-}
 .gate-skip {
   background: none;
   border: none;
@@ -930,6 +987,44 @@ body {
 .folder-item.drag-after { border-color: var(--accent); box-shadow: 0 4px 0 var(--accent); }
 
 .folder-row { display: flex; align-items: center; gap: 8px; }
+
+/* Pinned upload card: same look as .folder-item, fixed above the scrolling list */
+.upload-item { margin: 14px 18px 0; flex-shrink: 0; }
+.upload-item.drop-active { border-color: var(--accent); background: var(--accent-soft); }
+.drag-handle.pinned { cursor: default; font-size: 14px; }
+.folder-icon-btn.static { display: inline-flex; align-items: center; justify-content: center; cursor: default; }
+.folder-icon-btn.static:hover { border-color: var(--ink); }
+#uploadName {
+  font-family: var(--font-display);
+  font-weight: 700;
+  background: var(--accent-soft);
+  border-style: dashed;
+}
+/* Name box fills the row like the other folder inputs; the two square
+   buttons (upload, delete-all) sit next to it on the right */
+.upload-item .folder-row { flex-wrap: nowrap; }
+/* Square upload button — same shape as the 📂 folder-pick button */
+.upload-pick-btn {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--comic-shadow);
+  cursor: pointer;
+}
+.upload-pick-btn svg { width: 15px; height: 15px; color: var(--text); }
+.upload-pick-btn:hover:not(:disabled) { background: var(--accent); }
+.upload-pick-btn:hover:not(:disabled) svg { color: #fff; }
+.upload-pick-btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+.upload-pick-btn:disabled { opacity: 0.6; cursor: progress; }
+.upload-pick-btn:disabled svg { color: var(--text); }
 
 .drag-handle {
   flex-shrink: 0;
@@ -1033,13 +1128,19 @@ body {
   flex-shrink: 0;
   width: 30px;
   height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   color: var(--text-secondary);
   background: transparent;
   border: 2px solid transparent;
   border-radius: 6px;
   cursor: pointer;
 }
-.folder-del:hover { color: var(--accent); border-color: var(--accent); }
+.folder-del svg { width: 15px; height: 15px; }
+.folder-del:hover { color: #dc2626; border-color: #dc2626; }
+
 
 .folder-meta { display: flex; align-items: center; gap: 8px; }
 .folder-meta label { width: 68px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
@@ -1182,7 +1283,7 @@ body {
         <div class="loading-spinner"></div>
         <p>Đang tải tài liệu...</p>
       </div>
-      <iframe class="reader-iframe" id="contentFrame" onload="hideLoading()"></iframe>
+      <iframe class="reader-iframe" id="contentFrame"></iframe>
     </div>
   </div>
 </div>
@@ -1207,1350 +1308,4 @@ body {
            aria-label="Mật khẩu cài đặt" maxlength="64">
     <div class="gate-msg" id="gateMsg" role="status"></div>
     <button type="button" class="gate-btn" id="gateBtn" onclick="submitGate()">Mở khóa</button>
-    <div class="gate-hint" id="gateHint" hidden>
-      Server đang dùng mật khẩu mặc định. Nhập ý kiến của bạn vào ô trên và bấm
-      <strong>Đặt mật khẩu</strong> — mật khẩu đó sẽ thay cho mặc định và mọi thành viên dùng chung.
-    </div>
   </div>
-
-  <div class="settings-body" id="settingsBody" hidden>
-    <details class="pwd-change" id="pwdChange">
-      <summary>🔑 Đổi mật khẩu cài đặt</summary>
-      <div class="pwd-row">
-        <input type="password" id="pwdNewInput" placeholder="Mật khẩu mới" autocomplete="new-password" maxlength="64">
-        <button type="button" onclick="changePassword()">Lưu</button>
-      </div>
-      <div class="folder-msg" id="pwdMsg" role="status" hidden></div>
-    </details>
-
-    <div class="folder-list" id="folderList"></div>
-    <button class="settings-add-btn" id="addFolderBtn" onclick="addFolder()">＋ Thêm folder</button>
-  </div>
-</aside>
-
-<!-- Icon picker popup -->
-<div class="icon-picker" id="iconPicker" style="display:none;">
-  <div class="icon-picker-grid" id="iconPickerGrid"></div>
-</div>
-
-<script>
-// ═══════════════════════════════════════════
-// Helpers
-// ═══════════════════════════════════════════
-function displayName(filename) {
-  return decodeURIComponent(filename)
-    .replace(/\.html$/i, '')
-    .replace(/\.md$/i, '')
-    .replace(/[_-]/g, ' ')
-    .replace(/\b\w/g, c => c.toUpperCase());
-}
-
-function cardIcon(name) {
-  const lower = name.toLowerCase();
-  if (/config|tool|setting/i.test(lower)) return '⚙️';
-  if (/handbook|guide|implement/i.test(lower)) return '📘';
-  if (/script|code|api/i.test(lower)) return '📜';
-  if (/feature|spec/i.test(lower)) return '✨';
-  if (/plan|summary|report/i.test(lower)) return '📊';
-  if (/readme|note|intro/i.test(lower)) return '📄';
-  if (/test/i.test(lower)) return '🧪';
-  if (/security|auth|login/i.test(lower)) return '🔒';
-  if (/phase|execution|flow/i.test(lower)) return '🚀';
-  return '📎';
-}
-
-function formatDate(filename) {
-  const match = filename.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (match) {
-    const d = new Date(match[1] + 'T00:00:00');
-    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  }
-  return '';
-}
-
-// ═══════════════════════════════════════════
-// Folder configuration.
-// Shared folders live on the server (shared-folders.json) so every member of
-// the LAN sees the same list. Per-browser folders (local picker mounts on the
-// server machine) stay in localStorage as a fallback when the server API is
-// unreachable or rejects the password.
-// ═══════════════════════════════════════════
-const FOLDERS_KEY = 'doc-hub-folders-v1';
-const GATE_KEY = 'doc-hub-settings-gate-v1';
-
-const DEFAULT_FOLDERS = [
-  { id: 'html', name: 'Tài liệu HTML',     icon: '📄', path: 'docs/',    type: 'html' },
-  { id: 'md',   name: 'Tài liệu Markdown', icon: '📝', path: 'docs/md/', type: 'md' }
-];
-
-const ICON_CHOICES = [
-  '📄','📝','📘','📗','📕','📙','📚','📖','📓','📒','📑','🗒️','🗂️','📁','📂','🗃️',
-  '📊','📈','📋','📌','📎','🔖','🏷️','✏️','🖊️','📐','🧾','📰','🗞️','📜','💼','🗄️',
-  '⚙️','🛠️','🔧','💻','🖥️','🧪','🔬','🧩','🔒','🔑','🛡️','🚀','✨','⭐','🔥','💡',
-  '🎯','🏠','👥','🌐','☁️','🎨','🎬','🎵','📷','🧠','❤️','✅','⚠️','🐛','📦','🎓'
-];
-
-function normalizePath(p) {
-  p = String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
-  if (p && !p.endsWith('/')) p += '/';
-  return p;
-}
-
-function newFolderId() {
-  return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-}
-
-function loadFolders() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FOLDERS_KEY));
-    if (Array.isArray(raw) && raw.length) {
-      return raw
-        .filter(f => f && typeof f === 'object')
-        .map(f => ({
-          id: String(f.id || newFolderId()),
-          name: String(f.name || ''),
-          icon: String(f.icon || '📁'),
-          path: normalizePath(f.path),
-          display: typeof f.display === 'string' ? f.display : '',
-          type: f.type === 'md' ? 'md' : 'html',
-          shared: false
-        }));
-    }
-    if (Array.isArray(raw)) return [];
-  } catch (e) { /* fall through to defaults */ }
-  return DEFAULT_FOLDERS.map(f => ({ ...f, shared: false }));
-}
-
-let folders = loadFolders();
-let sharedUnlocked = false; // this tab has the settings password
-let localPickerEnabled = true; // server may disable the local folder picker
-
-function saveFolders() {
-  // Only per-browser folders go to localStorage; shared ones live on the server.
-  try {
-    localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders.filter(f => !f.shared)));
-  } catch (e) { /* ignore */ }
-}
-
-// ── Shared folder sync (server-side, everyone on the LAN sees the same list) ──
-
-async function apiPost(route, payload) {
-  const res = await fetch('api/' + route, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload || {})
-  });
-  const data = await res.json();
-  if (!data || typeof data !== 'object') throw new Error('HTTP ' + res.status);
-  return data;
-}
-
-// Loads shared folders from the server. Returns the shared folder list, or
-// null when the server does not support it / is unreachable (fall back to
-// the local-only list without complaining).
-async function loadSharedFolders() {
-  try {
-    const res = await fetch('api/shared-folders');
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data || !Array.isArray(data.folders)) return null;
-    return data.folders.map(f => ({
-      id: 'sh-' + String(f.id),
-      name: String(f.name || f.id),
-      icon: String(f.icon || '📁'),
-      path: normalizePath(f.path),
-      display: typeof f.display === 'string' ? f.display : '',
-      type: f.type === 'md' ? 'md' : 'html',
-      shared: true
-    }));
-  } catch (e) {
-    return null;
-  }
-}
-
-// Rebuilds folders = local drafts (localStorage) + server-shared list.
-async function refreshSharedFolders() {
-  const shared = await loadSharedFolders();
-  if (shared === null) return;
-  const local = folders.filter(f => !f.shared);
-  folders = local.concat(shared);
-  renderSections();
-  if (isSettingsOpen()) renderFolderList();
-}
-
-function folderTitle(f) {
-  return f.name.trim() || f.path.replace(/\/$/, '').split('/').pop() || 'Folder';
-}
-
-function encPath(p) {
-  return p.split('/').map(encodeURIComponent).join('/');
-}
-
-// ═══════════════════════════════════════════
-// Section rendering (one section per folder)
-// Python HTTP server directory listing: <pre><a href="...">...</a></pre>
-// ═══════════════════════════════════════════
-function sectionEl(id) {
-  return document.getElementById('section-' + id);
-}
-
-function buildSection(f) {
-  const s = document.createElement('section');
-  s.className = 'folder-section';
-  s.id = 'section-' + f.id;
-  s.innerHTML = `
-    <div class="hero">
-      <div class="file-count-badge">
-        <span class="sec-icon"></span>
-        <span class="sec-count">0 tài liệu</span>
-      </div>
-      <h1 class="sec-title"></h1>
-      <p>Chọn một tài liệu để xem nội dung</p>
-    </div>
-    <nav class="crumbs" aria-label="Đường dẫn thư mục" hidden></nav>
-    <div class="grid"></div>
-    <div class="empty-state sec-empty" style="display:none;">
-      <div class="empty-icon">📂</div>
-      <p></p>
-      <p class="hint"></p>
-    </div>
-    <div class="empty-state sec-noresults" style="display:none;">
-      <div class="empty-icon">🔍</div>
-      <p>Không tìm thấy tài liệu</p>
-      <p class="hint">Thử từ khóa khác để tìm tài liệu</p>
-    </div>`;
-  applyViewToSection(s);
-  updateSectionHeader(f, s);
-  return s;
-}
-
-function updateSectionHeader(f, s) {
-  s = s || sectionEl(f.id);
-  if (!s) return;
-  s.querySelector('.sec-icon').textContent = f.icon;
-  s.querySelector('.sec-title').textContent = folderTitle(f);
-}
-
-function showSectionMessage(s, title, hint) {
-  s.querySelector('.grid').innerHTML = '';
-  s.querySelector('.sec-count').textContent = '0 tài liệu';
-  const empty = s.querySelector('.sec-empty');
-  const ps = empty.querySelectorAll('p');
-  ps[0].textContent = title;
-  ps[1].textContent = hint;
-  empty.style.display = 'block';
-  s.querySelector('.sec-noresults').style.display = 'none';
-}
-
-// Parse a Python http.server directory listing into subfolders and matching files.
-function parseListing(html, f, dirPath) {
-  const extRe = f.type === 'md' ? /\.md$/i : /\.html$/i;
-  const indexRe = f.type === 'md' ? /^index\.md$/i : /^index\.html$/i;
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const dirs = [];
-  const files = [];
-  doc.querySelectorAll('a[href]').forEach((a) => {
-    const raw = a.getAttribute('href');
-    if (!raw || /^([a-z]+:|\/|\?|#|\.\.)/i.test(raw)) return;
-
-    // href from Python server is URL-encoded, decode to get real name
-    const isDir = raw.endsWith('/');
-    const baseName = decodeURIComponent(raw.replace(/\/$/, '')).split('/').pop();
-    if (isDir) {
-      if (!/^\.|^__pycache__$|^node_modules$/.test(baseName)) dirs.push(baseName);
-    } else if (extRe.test(baseName) && !indexRe.test(baseName)) {
-      const fileHref = encPath(dirPath) + encodeURIComponent(baseName);
-      files.push({
-        href: fileHref,
-        viewerHref: 'doc-viewer.html?file=' + fileHref,
-        name: baseName,
-        display: displayName(baseName),
-        icon: cardIcon(baseName),
-        date: formatDate(baseName)
-      });
-    }
-  });
-  const byName = (a, b) => (a.name || a).localeCompare(b.name || b);
-  files.sort(byName);
-  dirs.sort(byName);
-  return { dirs, files };
-}
-
-async function loadFolderFiles(f) {
-  const s = sectionEl(f.id);
-  if (!s) return;
-  s._loadSeq = (s._loadSeq || 0) + 1;
-
-  if (!f.path) {
-    showSectionMessage(s, 'Chưa đặt đường dẫn folder', 'Mở Cài đặt (⚙️) và nhập đường dẫn cho folder này');
-    return;
-  }
-  openDir(f, s, []);
-}
-
-function showEmptyFolder(f, s) {
-  const ext = f.type === 'md' ? '.md' : '.html';
-  showSectionMessage(s, 'Chưa có file ' + (f.type === 'md' ? 'Markdown' : 'HTML') + ' nào',
-    'Copy file ' + ext + ' vào folder ' + f.path + ' để hiển thị ở đây');
-}
-
-function makeFileCard(f, file, i) {
-  return f.type === 'md'
-    ? createCard(file, i, () => openMDFile(file), file.viewerHref, 'md')
-    : createCard(file, i, () => openHTMLFile(file), file.href, 'HTML');
-}
-
-// ═══════════════════════════════════════════
-// Folder browser: breadcrumb + subfolders and files of the current folder
-// ═══════════════════════════════════════════
-function renderCrumbs(f, s, nav, show) {
-  const bar = s.querySelector('.crumbs');
-  bar.innerHTML = '';
-  bar.hidden = !show;
-  const parts = [{ label: folderTitle(f), nav: [] }]
-    .concat(nav.map((name, i) => ({ label: name, nav: nav.slice(0, i + 1) })));
-  parts.forEach((p, i) => {
-    if (i) {
-      const sep = document.createElement('span');
-      sep.className = 'crumb-sep';
-      sep.setAttribute('aria-hidden', 'true');
-      sep.textContent = '/';
-      bar.appendChild(sep);
-    }
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'crumb';
-    b.textContent = p.label;
-    b.title = p.label;
-    if (i === parts.length - 1) b.setAttribute('aria-current', 'page');
-    else b.addEventListener('click', () => openDir(f, s, p.nav));
-    bar.appendChild(b);
-  });
-}
-
-function makeFolderCard(name, i, onOpen) {
-  const card = createCard({ display: '', icon: '📁', date: '' }, i, onOpen, null, 'Thư mục');
-  card.classList.add('folder-card');
-  card.setAttribute('aria-label', 'Mở thư mục ' + name);
-  card.dataset.search = name.toLowerCase();
-  card.querySelector('.card-title').textContent = name;
-  return card;
-}
-
-async function openDir(f, s, nav) {
-  const seq = s._loadSeq;
-  const navSeq = (s._navSeq = (s._navSeq || 0) + 1);
-  const grid = s.querySelector('.grid');
-  const msg = (text) => {
-    grid.innerHTML = '';
-    const m = document.createElement('div');
-    m.className = 'dir-msg';
-    m.textContent = text;
-    grid.appendChild(m);
-  };
-
-  const dirPath = f.path + nav.map(n => n + '/').join('');
-  try {
-    const res = await fetch(encPath(dirPath));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const { dirs, files } = parseListing(await res.text(), f, dirPath);
-    if (seq !== s._loadSeq || navSeq !== s._navSeq) return;
-
-    renderCrumbs(f, s, nav, nav.length > 0 || dirs.length > 0);
-    s.querySelector('.sec-noresults').style.display = 'none';
-    if (!dirs.length && !files.length) {
-      if (nav.length === 0) showEmptyFolder(f, s);
-      else {
-        s.querySelector('.sec-empty').style.display = 'none';
-        s.querySelector('.sec-count').textContent = '0 tài liệu';
-        msg('Thư mục này trống');
-      }
-      return;
-    }
-
-    s.querySelector('.sec-empty').style.display = 'none';
-    s.querySelector('.sec-count').textContent =
-      (dirs.length ? dirs.length + ' thư mục · ' : '') + files.length + ' tài liệu';
-    grid.innerHTML = '';
-    dirs.forEach((name, i) => grid.appendChild(makeFolderCard(name, Math.min(i, 8), () => openDir(f, s, nav.concat(name)))));
-    files.forEach((file, i) => grid.appendChild(makeFileCard(f, file, Math.min(dirs.length + i, 8))));
-    applySearch();
-  } catch (err) {
-    if (seq !== s._loadSeq || navSeq !== s._navSeq) return;
-    console.error('Failed to load folder ' + dirPath + ':', err);
-    if (nav.length === 0) {
-      showSectionMessage(s, 'Không thể tải danh sách file', 'Kiểm tra đường dẫn "' + f.path + '" và server đang chạy. Lỗi: ' + err.message);
-    } else {
-      renderCrumbs(f, s, nav, true);
-      s.querySelector('.sec-empty').style.display = 'none';
-      msg('Không thể tải thư mục: ' + err.message);
-    }
-  }
-}
-
-function applyViewToSection(s) {
-  s.querySelector('.grid').classList.toggle('list-mode', viewMode === 'list');
-}
-
-function renderSections() {
-  const container = document.getElementById('sectionsContainer');
-  container.innerHTML = '';
-  if (folders.length === 0) {
-    container.innerHTML = '<div class="empty-state"><div class="empty-icon">📂</div>' +
-      '<p>Chưa có folder nào</p><p class="hint">Mở Cài đặt (⚙️) để thêm folder tài liệu</p></div>';
-    return;
-  }
-  folders.forEach((f) => {
-    container.appendChild(buildSection(f));
-    loadFolderFiles(f);
-  });
-}
-
-function syncSectionOrder() {
-  const container = document.getElementById('sectionsContainer');
-  folders.forEach(f => { const s = sectionEl(f.id); if (s) container.appendChild(s); });
-}
-
-function loadFileList() {
-  renderSections();
-}
-
-// ═══════════════════════════════════════════
-// Settings drawer
-// ═══════════════════════════════════════════
-function isSettingsOpen() {
-  return document.getElementById('settingsPanel').classList.contains('open');
-}
-
-function openSettings() {
-  document.getElementById('settingsPanel').classList.add('open');
-  document.getElementById('settingsOverlay').classList.add('open');
-  document.getElementById('settingsBtn').setAttribute('aria-expanded', 'true');
-  applyGateState();
-  const closeBtn = document.querySelector('#settingsPanel .settings-close');
-  if (closeBtn) closeBtn.focus({ preventScroll: true });
-}
-
-function closeSettings() {
-  closeIconPicker();
-  document.getElementById('settingsPanel').classList.remove('open');
-  document.getElementById('settingsOverlay').classList.remove('open');
-  const btn = document.getElementById('settingsBtn');
-  btn.setAttribute('aria-expanded', 'false');
-  btn.focus({ preventScroll: true });
-}
-
-function toggleSettings() {
-  if (isSettingsOpen()) closeSettings(); else openSettings();
-}
-
-// ═══════════════════════════════════════════
-// Settings password gate
-// The server checks the password; this tab remembers it for the session.
-// When the server still uses the default password, the first member to open
-// settings is offered a chance to set a new one.
-// ═══════════════════════════════════════════
-function gateSession() {
-  try { return JSON.parse(sessionStorage.getItem(GATE_KEY)) || {}; } catch (e) { return {}; }
-}
-
-function gateStore(pass) {
-  try { sessionStorage.setItem(GATE_KEY, JSON.stringify({ pass: pass })); } catch (e) { /* ignore */ }
-}
-
-function gateClear() {
-  try { sessionStorage.removeItem(GATE_KEY); } catch (e) { /* ignore */ }
-}
-
-function applyGateState() {
-  const gate = document.getElementById('passwordGate');
-  const body = document.getElementById('settingsBody');
-  if (!gate || !body) return;
-  const showGate = !sharedUnlocked;
-  // Toggle visibility AND the inline `display` (class-based CSS would beat
-  // the hidden attribute otherwise), so the gate really disappears on unlock.
-  gate.style.display = showGate ? 'flex' : 'none';
-  body.style.display = showGate ? 'none' : 'flex';
-  const lockBtn = document.getElementById('settingsLockBtn');
-  if (lockBtn) lockBtn.style.display = showGate ? 'none' : 'inline-block';
-  if (!showGate) {
-    renderFolderList();
-    return;
-  }
-  const input = document.getElementById('gateInput');
-  const msg = document.getElementById('gateMsg');
-  const hint = document.getElementById('gateHint');
-  if (input) input.value = '';
-  if (msg) { msg.textContent = ''; msg.className = 'gate-msg'; }
-  // Show the default-password notice until the server password is no longer
-  // the default. When it IS still the default, entering a new one in the main
-  // box sets it; otherwise that box verifies the current password.
-  apiPost('check-password', {}).then((d) => {
-    const isDefault = !!(d && d.isDefault);
-    gateDefaultMode = isDefault;
-    if (btn) btn.textContent = isDefault ? 'Đặt mật khẩu' : 'Mở khóa';
-    if (input) input.placeholder = isDefault ? 'Mật khẩu mới' : 'Mật khẩu';
-    if (hint) hint.hidden = !isDefault;
-  }).catch(() => { /* offline: keep default labels */ });
-  setTimeout(() => { if (input) input.focus(); }, 60);
-}
-
-let gateDefaultMode = false; // server password is still the default one
-
-async function submitGate() {
-  const input = document.getElementById('gateInput');
-  const msg = document.getElementById('gateMsg');
-  const btn = document.getElementById('gateBtn');
-  const pass = (input && input.value) || '';
-  if (!pass) {
-    if (msg) { msg.textContent = 'Hãy nhập mật khẩu.'; msg.className = 'gate-msg error'; }
-    return;
-  }
-  btn.disabled = true;
-  try {
-    const d = gateDefaultMode
-      ? await apiPost('set-password', { newPassword: pass })
-      : await apiPost('verify-password', { password: pass });
-    if (d.ok) {
-      sharedUnlocked = true;
-      gateStore(pass);
-      applyGateState();
-    } else if (gateDefaultMode) {
-      if (msg) { msg.textContent = 'Không đặt được mật khẩu. Thử lại.'; msg.className = 'gate-msg error'; }
-      input.select();
-    } else {
-      if (msg) { msg.textContent = 'Sai mật khẩu.'; msg.className = 'gate-msg error'; }
-      if (input) { input.value = ''; input.focus(); }
-    }
-  } catch (e) {
-    if (msg) { msg.textContent = 'Không kết nối được server.'; msg.className = 'gate-msg error'; }
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-// Lock again: forget the password so the gate shows and asks for it anew
-// (next F5 / tab close also asks, since the session copy is gone).
-function lockSettings() {
-  gateClear();
-  sharedUnlocked = false;
-  applyGateState();
-}
-
-// Change password from inside the settings panel (after unlock).
-async function changePassword() {
-  const input = document.getElementById('pwdNewInput');
-  const msg = document.getElementById('pwdMsg');
-  const pass = (input && input.value) || '';
-  const showMsg = (text, kind) => {
-    if (!msg) return;
-    msg.textContent = text;
-    msg.dataset.kind = kind || '';
-    msg.hidden = !text;
-  };
-  if (!pass) return showMsg('Nhập mật khẩu mới.', 'error');
-  try {
-    // The remembered pass authenticates us for LAN members; on the server
-    // machine localhost is always allowed to change it.
-    const d = await apiPost('set-password', {
-      newPassword: pass,
-      password: gateSession().pass || ''
-    });
-    if (d.ok) {
-      gateStore(pass);
-      if (input) input.value = '';
-      showMsg('Đã đổi mật khẩu. Báo cho các thành viên khác biết mật khẩu mới.', 'ok');
-    } else {
-      showMsg(d.error === 'wrong' ? 'Sai mật khẩu hiện tại.' : 'Không đổi được mật khẩu.', 'error');
-    }
-  } catch (e) {
-    showMsg('Không kết nối được server.', 'error');
-  }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  const gateInput = document.getElementById('gateInput');
-  if (gateInput) {
-    gateInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitGate(); });
-  }
-  // Know before anything renders whether the local folder picker is on, so
-  // the 📂 button can be hidden instead of erroring when clicked.
-  fetch('api/config').then((r) => r.json()).then((d) => {
-    if (d && typeof d.allowLocalPicker === 'boolean') localPickerEnabled = d.allowLocalPicker;
-    if (isSettingsOpen()) renderFolderList();
-  }).catch(() => { /* offline: assume enabled */ });
-  // Restore the session unlock (same tab), then pull the shared folder list.
-  if (gateSession().pass) sharedUnlocked = true;
-  if (sharedUnlocked) {
-    apiPost('verify-password', { password: gateSession().pass }).then((d) => {
-      if (!d || !d.ok) { sharedUnlocked = false; gateClear(); }
-    }).catch(() => { /* offline: keep session state */ });
-  }
-  refreshSharedFolders().then(() => {
-    // Re-pull the shared list a moment later in case another member just edited it.
-    setTimeout(refreshSharedFolders, 15000);
-  });
-});
-
-function removeFolder(id) {
-  const f = folders.find(x => x.id === id);
-  if (!f) return;
-  const scope = f.shared
-    ? 'khỏi danh sách chia sẻ của CẢ NHÓM?\n(File thật trên ổ đĩa không bị xóa)'
-    : 'khỏi danh sách?\n(File thật trên ổ đĩa không bị xóa)';
-  if (!confirm('Xóa folder "' + folderTitle(f) + '" ' + scope)) return;
-
-  if (f.shared) {
-    apiPost('shared-folders', {
-      password: gateSession().pass || '',
-      id: String(id).replace(/^sh-/, ''),
-      delete: true
-    }).then(async (d) => {
-      if (!d.ok) throw new Error(d.error === 'wrong-password' ? 'Sai mật khẩu.' : 'Server từ chối.');
-      await refreshSharedFolders();
-    }).catch((err) => alert('Không xóa được folder chia sẻ: ' + err.message));
-    return;
-  }
-
-  folders = folders.filter(x => x.id !== id);
-  saveFolders();
-  const s = sectionEl(id);
-  if (s) s.remove();
-  if (folders.length === 0) renderSections();
-  renderFolderList();
-}
-
-const DEFAULT_NEW_NAME = 'Folder mới';
-
-// Asks the local server to open a native folder dialog; resolves to
-// { path, name } (server-relative) or { cancelled: true }; throws Error(message) otherwise.
-async function pickFolderOnPC(currentPath, password) {
-  let res, data = null;
-  try {
-    res = await fetch('api/pick-folder', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // password: localhost is trusted without it; LAN members need it.
-      body: JSON.stringify({ path: currentPath || '', password: password || gateSession().pass || '' })
-    });
-  } catch (e) {
-    throw new Error('Không kết nối được server.');
-  }
-  try { data = await res.json(); } catch (e) { /* not JSON */ }
-  if (!data) {
-    throw new Error('Server chưa hỗ trợ chọn thư mục (HTTP ' + res.status + '). Hãy khởi động lại server.py bản mới.');
-  }
-  if (data.ok) return data;
-  switch (data.error) {
-    case 'cancelled': return { cancelled: true };
-    case 'disabled':
-      throw new Error('Server đang tắt tính năng chọn thư mục máy (allowLocalPicker=false trong config.json).');
-    case 'is-root':
-      throw new Error('Không chọn chính thư mục gốc của server, hãy chọn một thư mục con.');
-    case 'busy': throw new Error('Đang có một hộp thoại chọn thư mục khác đang mở.');
-    case 'forbidden': throw new Error('Chỉ chọn được thư mục khi mở trang bằng localhost trên chính máy chạy server.');
-    case 'wrong-password': throw new Error('Sai mật khẩu cài đặt — cần đúng mật khẩu để chọn thư mục từ máy khác.');
-    case 'timeout': throw new Error('Hết thời gian chờ chọn thư mục.');
-    case 'no-dialog': throw new Error('Server không mở được hộp thoại chọn thư mục (thiếu tkinter?).');
-    default: throw new Error('Lỗi: ' + data.error);
-  }
-}
-
-// Adds a shared folder through the server: every member on the LAN gets it.
-// Resolves to the created shared folder entry, or throws Error(message).
-async function addSharedFolder(name, path, type) {
-  const d = await apiPost('folders', {
-    password: gateSession().pass || '',
-    name: name, path: path, type: type
-  });
-  if (!d.ok) {
-    switch (d.error) {
-      case 'wrong-password': throw new Error('Sai mật khẩu cài đặt.');
-      case 'no-path': throw new Error('Chưa nhập đường dẫn folder.');
-      case 'bad-path': throw new Error('Đường dẫn không hợp lệ.');
-      case 'not-found': throw new Error('Không tìm thấy folder "' + path + '" trên server.');
-      case 'is-root': throw new Error('Không thể chọn chính thư mục gốc của server.');
-      case 'disabled': throw new Error('Server đang tắt tính năng thêm folder.');
-      default: throw new Error('Server trả lỗi: ' + d.error);
-    }
-  }
-  return d;
-}
-
-// Registers on the server, then refreshes the shared list. The caller decides
-// what to do with the returned entry (the settings draft becomes shared, or
-// an already-shared folder just updates).
-async function addFolderShared(name, path, type) {
-  const d = await addSharedFolder(name, path, type);
-  await refreshSharedFolders();
-  return d;
-}
-
-// Settings "+ Thêm folder": creates a LOCAL draft the member fills in.
-function addFolder() {
-  const f = { id: newFolderId(), name: DEFAULT_NEW_NAME, icon: '📁', path: '', type: 'html', shared: false };
-  const wasEmpty = folders.length === 0;
-  folders.push(f);
-  saveFolders();
-  if (wasEmpty) {
-    renderSections();
-  } else {
-    document.getElementById('sectionsContainer').appendChild(buildSection(f));
-    loadFolderFiles(f);
-  }
-  renderFolderList();
-  const list = document.getElementById('folderList');
-  list.scrollTop = list.scrollHeight;
-  const syncBtn = list.querySelector('.folder-item:last-child .folder-sync-btn');
-  if (syncBtn) syncBtn.focus();
-}
-
-function buildFolderItem(f) {
-  const item = document.createElement('div');
-  item.className = 'folder-item';
-  item.dataset.id = f.id;
-
-  // Row 1: drag handle, icon, name, delete
-  const row = document.createElement('div');
-  row.className = 'folder-row';
-
-  const handle = document.createElement('span');
-  handle.className = 'drag-handle';
-  handle.textContent = '☰';
-  if (f.shared) {
-    handle.title = 'Thứ tự chỉ áp dụng cho trình duyệt này';
-  } else {
-    handle.title = 'Kéo để đổi vị trí';
-  }
-  handle.setAttribute('aria-hidden', 'true');
-
-  const iconBtn = document.createElement('button');
-  iconBtn.type = 'button';
-  iconBtn.className = 'folder-icon-btn';
-  iconBtn.textContent = f.icon;
-  iconBtn.title = 'Chọn icon';
-  iconBtn.setAttribute('aria-label', 'Chọn icon cho folder ' + folderTitle(f));
-  iconBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openIconPicker(iconBtn, (emoji) => {
-      f.icon = emoji;
-      iconBtn.textContent = emoji;
-      updateSectionHeader(f);
-      if (f.shared) {
-        apiPost('shared-folders', {
-          password: gateSession().pass || '',
-          id: String(f.id).replace(/^sh-/, ''),
-          icon: emoji
-        }).catch(() => { /* offline: keep the local choice */ });
-      } else {
-        saveFolders();
-      }
-    });
-  });
-
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.className = 'folder-input';
-  nameInput.value = f.name;
-  nameInput.placeholder = 'Tên folder';
-  nameInput.setAttribute('aria-label', 'Tên hiển thị của folder');
-  nameInput.addEventListener('input', () => {
-    f.name = nameInput.value;
-    updateSectionHeader(f);
-    if (f.shared) {
-      apiPost('shared-folders', {
-        password: gateSession().pass || '',
-        id: String(f.id).replace(/^sh-/, ''),
-        name: f.name
-      }).catch(() => { /* offline: keep the local choice */ });
-    } else {
-      saveFolders();
-    }
-  });
-
-  const delBtn = document.createElement('button');
-  delBtn.type = 'button';
-  delBtn.className = 'folder-del';
-  delBtn.textContent = '🗑️';
-  delBtn.title = 'Xóa folder khỏi danh sách';
-  delBtn.setAttribute('aria-label', 'Xóa folder ' + folderTitle(f));
-  delBtn.addEventListener('click', () => removeFolder(f.id));
-
-  row.append(handle, iconBtn, nameInput, delBtn);
-
-  // Row 2: path — shared folders type their path (mounted on the server for
-  // everyone); local folders pick a folder on the server machine with 📂.
-  const pathRow = document.createElement('div');
-  pathRow.className = 'folder-meta';
-  const pathLabel = document.createElement('label');
-  pathLabel.textContent = f.shared ? 'Đường dẫn (đồng bộ cả nhóm)' : 'Đường dẫn';
-  const pathInput = document.createElement('input');
-  pathInput.type = 'text';
-  pathInput.className = 'folder-input path';
-  pathInput.value = f.display || f.path;
-  pathInput.placeholder = f.shared ? 'vd: docs/huong-dan/' : 'Bấm 📂 để chọn thư mục';
-  pathInput.title = f.display || f.path;
-  pathInput.spellcheck = false;
-
-  const pathMsg = document.createElement('div');
-  pathMsg.className = 'folder-msg';
-  pathMsg.setAttribute('role', 'status');
-  pathMsg.hidden = true;
-  const setMsg = (text, kind) => {
-    pathMsg.textContent = text || '';
-    pathMsg.dataset.kind = kind || '';
-    pathMsg.hidden = !text;
-  };
-
-  if (f.shared) {
-    // Shared folder: apply the new path on the server (mounts if it is an
-    // external path registered in mounts.json); everyone sees the update.
-    pathInput.setAttribute('aria-label', 'Đường dẫn folder chia sẻ');
-    const applyBtn = document.createElement('button');
-    applyBtn.type = 'button';
-    applyBtn.className = 'folder-sync-btn';
-    applyBtn.textContent = '➕';
-    applyBtn.title = 'Chia sẻ folder này cho cả nhóm (đăng lên server)';
-    applyBtn.setAttribute('aria-label', 'Chia sẻ folder cho cả nhóm');
-    applyBtn.addEventListener('click', async () => {
-      const p = normalizePath(pathInput.value);
-      applyBtn.disabled = true;
-      setMsg('Đang chia sẻ…', 'info');
-      try {
-        await addFolderShared(folderTitle(f), p, f.type);
-        // The local draft becomes the shared folder served by the server.
-        f.shared = true;
-        f.path = p;
-        f.display = '';
-        saveFolders();
-        updateSectionHeader(f);
-        loadFolderFiles(f);
-        setMsg('Đã chia sẻ: ' + p, 'ok');
-        renderFolderList();
-      } catch (err) {
-        setMsg(err.message, 'error');
-      } finally {
-        applyBtn.disabled = false;
-      }
-    });
-    pathInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); applyBtn.click(); }
-    });
-    pathRow.append(pathLabel, pathInput, applyBtn);
-  } else {
-    pathInput.readOnly = true;
-    pathInput.setAttribute('aria-label', 'Đường dẫn folder (chỉ đọc, dùng nút Chọn thư mục)');
-    if (!localPickerEnabled) {
-      // Server has allowLocalPicker=false: no 📂 button at all, so the
-      // "picker disabled" error can never appear.
-      pathInput.placeholder = 'Chọn thư mục đã bị tắt trên server';
-      const note = document.createElement('span');
-      note.className = 'folder-note';
-      note.textContent = '🚫 tính năng chọn thư mục đã tắt';
-      note.title = 'Server tắt tính năng này (allowLocalPicker=false trong config.json)';
-      pathRow.append(pathLabel, pathInput, note);
-    } else {
-    const syncBtn = document.createElement('button');
-    syncBtn.type = 'button';
-    syncBtn.className = 'folder-sync-btn';
-    syncBtn.textContent = '📂';
-    syncBtn.title = 'Chọn thư mục trên máy chạy server';
-    syncBtn.setAttribute('aria-label', 'Chọn thư mục trên máy chạy server cho folder ' + folderTitle(f));
-    pathRow.append(pathLabel, pathInput, syncBtn);
-
-    syncBtn.addEventListener('click', async () => {
-    syncBtn.disabled = true;
-    syncBtn.textContent = '⏳';
-    // LAN members need the settings password to trigger the dialog.
-    let pass = gateSession().pass || '';
-    if (!pass) {
-      const entered = prompt('Chọn thư mục từ máy khác cần mật khẩu cài đặt:');
-      if (!entered) { setMsg('', ''); syncBtn.disabled = false; syncBtn.textContent = '📂'; return; }
-      const v = await apiPost('verify-password', { password: entered }).catch(() => null);
-      if (!v || !v.ok) { setMsg('Sai mật khẩu cài đặt.', 'error'); syncBtn.disabled = false; syncBtn.textContent = '📂'; return; }
-      pass = entered;
-    }
-    setMsg('Hộp thoại chọn thư mục đang mở trên máy chạy server…', 'info');
-    try {
-      const r = await pickFolderOnPC(f.path, pass);
-      if (r.cancelled) { setMsg('', ''); return; }
-      f.path = normalizePath(r.path);
-      f.display = r.mounted ? r.absolute : '';
-      pathInput.value = f.display || f.path;
-      pathInput.title = pathInput.value;
-      if (!f.name.trim() || f.name === DEFAULT_NEW_NAME) {
-        f.name = r.name;
-        nameInput.value = r.name;
-      }
-      saveFolders();
-      updateSectionHeader(f);
-      loadFolderFiles(f);
-      setMsg('Đã chọn: ' + (f.display || f.path), 'ok');
-    } catch (err) {
-      setMsg(err.message, 'error');
-    } finally {
-      syncBtn.disabled = false;
-      syncBtn.textContent = '📂';
-    }
-    });
-    }
-  }
-
-  // Row 3: file type
-  const typeRow = document.createElement('div');
-  typeRow.className = 'folder-meta';
-  const typeLabel = document.createElement('label');
-  typeLabel.textContent = 'Loại file';
-  const typeSelect = document.createElement('select');
-  typeSelect.setAttribute('aria-label', 'Loại file trong folder');
-  [['html', 'HTML (.html)'], ['md', 'Markdown (.md)']].forEach(([val, text]) => {
-    const o = document.createElement('option');
-    o.value = val;
-    o.textContent = text;
-    typeSelect.appendChild(o);
-  });
-  typeSelect.value = f.type;
-  typeSelect.addEventListener('change', () => {
-    f.type = typeSelect.value === 'md' ? 'md' : 'html';
-    if (f.shared) {
-      apiPost('shared-folders', {
-        password: gateSession().pass || '',
-        id: String(f.id).replace(/^sh-/, ''),
-        type: f.type
-      }).catch(() => { /* offline: keep the local choice */ });
-    } else {
-      saveFolders();
-    }
-    loadFolderFiles(f);
-  });
-  typeRow.append(typeLabel, typeSelect);
-
-  item.append(row, pathRow, pathMsg, typeRow);
-  attachDrag(item, handle);
-  return item;
-}
-
-function renderFolderList() {
-  const list = document.getElementById('folderList');
-  list.innerHTML = '';
-  if (folders.length === 0) {
-    const p = document.createElement('p');
-    p.className = 'settings-hint';
-    p.textContent = 'Chưa có folder nào. Bấm "Thêm folder" bên dưới.';
-    list.appendChild(p);
-    return;
-  }
-  folders.forEach(f => list.appendChild(buildFolderItem(f)));
-}
-
-// ── Drag & drop reorder (HTML5 DnD, started only from the ☰ handle) ──
-let dragId = null;
-
-function clearDragMarks() {
-  document.querySelectorAll('.folder-item.drag-over, .folder-item.drag-after')
-    .forEach(el => el.classList.remove('drag-over', 'drag-after'));
-}
-
-function attachDrag(item, handle) {
-  handle.addEventListener('mousedown', () => { item.draggable = true; });
-  handle.addEventListener('mouseup', () => { item.draggable = false; });
-
-  item.addEventListener('dragstart', (e) => {
-    dragId = item.dataset.id;
-    item.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-    try { e.dataTransfer.setData('text/plain', dragId); } catch (err) { /* ignore */ }
-  });
-
-  item.addEventListener('dragend', () => {
-    dragId = null;
-    item.draggable = false;
-    item.classList.remove('dragging');
-    clearDragMarks();
-  });
-
-  item.addEventListener('dragover', (e) => {
-    if (!dragId || dragId === item.dataset.id) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    const r = item.getBoundingClientRect();
-    const after = e.clientY > r.top + r.height / 2;
-    clearDragMarks();
-    item.classList.add(after ? 'drag-after' : 'drag-over');
-  });
-
-  item.addEventListener('drop', (e) => {
-    if (!dragId || dragId === item.dataset.id) return;
-    e.preventDefault();
-    const r = item.getBoundingClientRect();
-    const after = e.clientY > r.top + r.height / 2;
-    moveFolder(dragId, item.dataset.id, after);
-  });
-}
-
-function moveFolder(srcId, targetId, after) {
-  const from = folders.findIndex(f => f.id === srcId);
-  if (from < 0) return;
-  const [moved] = folders.splice(from, 1);
-  let to = folders.findIndex(f => f.id === targetId);
-  if (to < 0) { folders.splice(from, 0, moved); return; }
-  if (after) to++;
-  folders.splice(to, 0, moved);
-  saveFolders();
-  renderFolderList();
-  syncSectionOrder();
-}
-
-// ── Icon picker ──
-let iconPickerCb = null;
-let iconPickerAnchor = null;
-
-function firstGrapheme(s) {
-  s = s.trim();
-  if (!s) return '';
-  if (window.Intl && Intl.Segmenter) {
-    const it = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)[Symbol.iterator]().next();
-    return it.done ? '' : it.value.segment;
-  }
-  return Array.from(s)[0] || '';
-}
-
-function initIconPicker() {
-  const picker = document.getElementById('iconPicker');
-  const grid = document.getElementById('iconPickerGrid');
-
-  const custom = document.createElement('input');
-  custom.type = 'text';
-  custom.className = 'folder-input';
-  custom.placeholder = 'Gõ emoji khác rồi Enter';
-  custom.style.cssText = 'width:100%;margin-bottom:8px;';
-  custom.setAttribute('aria-label', 'Nhập emoji tùy chọn');
-  custom.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const g = firstGrapheme(custom.value);
-    if (g) pickIcon(g);
-  });
-  picker.insertBefore(custom, grid);
-
-  ICON_CHOICES.forEach((emoji) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = emoji;
-    b.setAttribute('aria-label', 'Icon ' + emoji);
-    b.addEventListener('click', () => pickIcon(emoji));
-    grid.appendChild(b);
-  });
-
-  document.addEventListener('mousedown', (e) => {
-    if (picker.style.display === 'none') return;
-    if (picker.contains(e.target) || (iconPickerAnchor && iconPickerAnchor.contains(e.target))) return;
-    closeIconPicker();
-  });
-}
-
-function pickIcon(emoji) {
-  const cb = iconPickerCb;
-  closeIconPicker();
-  if (cb) cb(emoji);
-}
-
-function openIconPicker(anchor, cb) {
-  const picker = document.getElementById('iconPicker');
-  if (picker.style.display !== 'none' && iconPickerAnchor === anchor) {
-    closeIconPicker();
-    return;
-  }
-  iconPickerCb = cb;
-  iconPickerAnchor = anchor;
-  picker.style.display = 'block';
-
-  const r = anchor.getBoundingClientRect();
-  const w = picker.offsetWidth;
-  const h = picker.offsetHeight;
-  let left = Math.min(r.left, window.innerWidth - w - 8);
-  let top = r.bottom + 6;
-  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
-  picker.style.left = Math.max(8, left) + 'px';
-  picker.style.top = top + 'px';
-}
-
-function closeIconPicker() {
-  const picker = document.getElementById('iconPicker');
-  picker.style.display = 'none';
-  iconPickerCb = null;
-  iconPickerAnchor = null;
-}
-
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  const picker = document.getElementById('iconPicker');
-  if (picker.style.display !== 'none') {
-    closeIconPicker();
-  } else if (isSettingsOpen()) {
-    closeSettings();
-  }
-});
-
-// ═══════════════════════════════════════════
-// Shared card builder (keyboard accessible + new-tab action)
-// ═══════════════════════════════════════════
-let lastFocusedCard = null;
-
-function createCard(f, i, onOpen, openHref, fallbackMeta) {
-  const card = document.createElement('div');
-  card.className = 'card';
-  card.style.animationDelay = (i * 0.05) + 's';
-  card.setAttribute('tabindex', '0');
-  card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', 'Mở tài liệu ' + f.display);
-  card.dataset.search = f.display.toLowerCase();
-  card.innerHTML = `
-      <div class="card-icon">${f.icon}</div>
-      <div class="card-body">
-        <div class="card-title">${f.display}</div>
-        <div class="card-meta">${f.date || fallbackMeta || ''}</div>
-      </div>
-    `;
-
-  const activate = () => { lastFocusedCard = card; onOpen(); };
-  card.addEventListener('click', activate);
-  card.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-      e.preventDefault();
-      activate();
-    }
-  });
-
-  if (openHref) {
-    const link = document.createElement('a');
-    link.className = 'card-open-link';
-    link.href = openHref;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    link.title = 'Mở trong tab mới';
-    link.setAttribute('aria-label', 'Mở ' + f.display + ' trong tab mới');
-    link.textContent = '↗';
-    link.addEventListener('click', (e) => e.stopPropagation());
-    link.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation();
-    });
-    card.appendChild(link);
-  }
-
-  return card;
-}
-
-// ═══════════════════════════════════════════
-// View toggle (grid ⇄ list) — global for all sections
-// ═══════════════════════════════════════════
-const VIEW_KEY = 'doc-hub-view-v1';
-const VIEW_MODES = {
-  grid: {
-    label: 'Lưới',
-    icon: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'
-  },
-  list: {
-    label: 'Danh sách',
-    icon: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>'
-  }
-};
-const VIEW_ORDER = ['grid', 'list'];
-
-let viewMode = 'grid';
-try {
-  const saved = localStorage.getItem(VIEW_KEY);
-  if (VIEW_MODES[saved]) viewMode = saved;
-} catch (e) { /* ignore */ }
-
-function updateViewButton() {
-  const btn = document.getElementById('viewToggleBtn');
-  document.getElementById('viewIcon').innerHTML = VIEW_MODES[viewMode].icon;
-  const next = VIEW_MODES[VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length]].label;
-  const text = 'Chế độ xem: ' + VIEW_MODES[viewMode].label + ' (bấm để chuyển sang ' + next + ')';
-  btn.title = text;
-  btn.setAttribute('aria-label', text);
-}
-
-function toggleView() {
-  viewMode = VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length];
-  try { localStorage.setItem(VIEW_KEY, viewMode); } catch (e) { /* ignore */ }
-  updateViewButton();
-  document.querySelectorAll('.folder-section').forEach(applyViewToSection);
-}
-
-updateViewButton();
-
-// ═══════════════════════════════════════════
-// Open HTML file — inline reader view (iframe)
-// ═══════════════════════════════════════════
-function openHTMLFile(file) {
-  const readerView = document.getElementById('readerView');
-  const readerTitle = document.getElementById('readerTitle');
-  const contentFrame = document.getElementById('contentFrame');
-  const readerLoading = document.getElementById('readerLoading');
-  const backBtn = document.getElementById('readerBackBtn');
-
-  if (readerTitle) readerTitle.textContent = file.display;
-  if (readerLoading) readerLoading.classList.remove('hidden');
-  if (contentFrame) contentFrame.src = file.href;
-  if (readerView) readerView.classList.add('active');
-  document.body.style.overflow = 'hidden';
-
-  // Move focus to the back button for keyboard/screen-reader users
-  if (backBtn) {
-    try { backBtn.focus({ preventScroll: true }); } catch (e) { backBtn.focus(); }
-  }
-}
-
-function hideLoading() {
-  const readerLoading = document.getElementById('readerLoading');
-  if (readerLoading) readerLoading.classList.add('hidden');
-}
-
-function closeReader() {
-  const readerView = document.getElementById('readerView');
-  const contentFrame = document.getElementById('contentFrame');
-  const readerLoading = document.getElementById('readerLoading');
-  if (readerView) readerView.classList.remove('active');
-  if (contentFrame) contentFrame.src = '';
-  if (readerLoading) readerLoading.classList.remove('hidden');
-  document.body.style.overflow = '';
-
-  // Restore focus to the card that opened the reader (if it still exists)
-  if (lastFocusedCard && document.body.contains(lastFocusedCard)) {
-    try { lastFocusedCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-  }
-}
-
-// ESC closes the reader when it is open
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    const readerView = document.getElementById('readerView');
-    if (readerView && readerView.classList.contains('active')) {
-      closeReader();
-    }
-  }
-});
-
-// ═══════════════════════════════════════════
-// Open MD file via doc-viewer.html
-// ═══════════════════════════════════════════
-function openMDFile(file) {
-  window.location.href = file.viewerHref;
-}
-
-// ═══════════════════════════════════════════
-// Search / live filter
-// ═══════════════════════════════════════════
-function applySearch() {
-  const input = document.getElementById('searchInput');
-  const query = input && typeof input.value === 'string' ? input.value.trim().toLowerCase() : '';
-
-  document.querySelectorAll('.folder-section').forEach((s) => {
-    const cards = s.querySelectorAll('.grid .card');
-    const empty = s.querySelector('.sec-empty');
-    const noResults = s.querySelector('.sec-noresults');
-    let visible = 0;
-
-    cards.forEach((card) => {
-      const match = !query || (card.dataset.search || '').indexOf(query) !== -1;
-      card.style.display = match ? '' : 'none';
-      if (match) visible++;
-    });
-
-    const hasFiles = cards.length > 0;
-    if (noResults) noResults.style.display = (!!query && hasFiles && visible === 0) ? 'block' : 'none';
-    // Error/empty messages are managed by loadFolderFiles; only hide them once cards exist
-    if (empty && hasFiles) empty.style.display = 'none';
-  });
-}
-
-function initSearch() {
-  const input = document.getElementById('searchInput');
-  const clearBtn = document.getElementById('searchClear');
-  if (!input) return;
-
-  input.addEventListener('input', () => {
-    if (clearBtn) clearBtn.style.display = input.value ? 'flex' : 'none';
-    applySearch();
-  });
-
-  // Esc in the input clears the search
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && input.value) {
-      e.stopPropagation();
-      input.value = '';
-      if (clearBtn) clearBtn.style.display = 'none';
-      applySearch();
-    }
-  });
-
-  if (clearBtn) {
-    clearBtn.addEventListener('click', () => {
-      input.value = '';
-      clearBtn.style.display = 'none';
-      applySearch();
-      input.focus();
-    });
-  }
-}
-
-// ═══════════════════════════════════════════
-// Theme toggle
-// ═══════════════════════════════════════════
-let currentTheme = localStorage.getItem('index-theme') === 'dark' ? 'dark' : 'light';
-
-function applyTheme(theme) {
-  theme = theme === 'dark' ? 'dark' : 'light';
-  currentTheme = theme;
-  localStorage.setItem('index-theme', theme);
-
-  const icon = document.getElementById('themeIcon');
-
-  if (theme === 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-  } else {
-    document.documentElement.setAttribute('data-theme', 'light');
-    icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
-  }
-}
-
-function toggleTheme() {
-  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
-}
-
-// ═══════════════════════════════════════════
-// Header scroll animation
-// ═══════════════════════════════════════════
-(function initHeaderScroll() {
-  const header = document.querySelector('.header');
-  if (!header) return;
-  let ticking = false;
-  function update() {
-    header.classList.toggle('scrolled', window.scrollY > 12);
-    ticking = false;
-  }
-  window.addEventListener('scroll', function() {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(update);
-    }
-  }, { passive: true });
-  update();
-})();
-
-// ═══════════════════════════════════════════
-// Init
-// ═══════════════════════════════════════════
-applyTheme(currentTheme);
-initSearch();
-initIconPicker();
-// First paint uses the per-browser folder list; the shared list from the
-// server arrives a moment later (refreshSharedFolders on DOMContentLoaded)
-// and re-renders.
-loadFileList();
-</script>
-</body>
-</html>
