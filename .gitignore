@@ -1,9 +1,12 @@
 # Runtime state (tự sinh khi chạy server — không commit)
 server.log
+server.log.old
 server.pid
 .manage-state.json
+*.part
 
-# Folder chia sẻ + cấu hình có mật khẩu (chứa settingsPassword — không commit)
+# Đường dẫn máy local (mounts), folder chia sẻ, cấu hình có mật khẩu — không commit
+mounts.json
 shared-folders.json
 config.json
 
@@ -22,3 +25,4 @@ Thumbs.db
 .DS_Store
 *.tmp
 *.bak
+uploads/
