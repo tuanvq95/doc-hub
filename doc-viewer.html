@@ -3,11 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Markdown View</title>
+<title>Doc Hub – Markdown Viewer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📝</text></svg>">
 
 <!-- marked.js — render Markdown → HTML -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/15.0.6/marked.min.js"></script>
+<!-- DOMPurify — strip scripts/handlers from rendered Markdown (uploaded files are untrusted) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
 <!-- highlight.js — syntax highlighting -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css" id="hljs-light">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css" id="hljs-dark" disabled>
@@ -996,6 +998,11 @@ body.toc-open {
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
+/* Delete button on the reader header (uploads/ files only) */
+.reader-action-btn.danger { color: #dc2626; }
+.reader-action-btn.danger:hover { border-color: #dc2626; box-shadow: 0 4px 12px rgba(220,38,38,0.25); }
+.reader-action-btn[disabled] { opacity: 0.5; cursor: progress; }
+
 /* ═══════════════════════════════════════════
    Responsive
    ═══════════════════════════════════════════ */
@@ -1077,6 +1084,12 @@ body.toc-open {
       <span class="reader-meta" id="readerMeta"></span>
     </div>
     <div class="reader-header-actions">
+      <!-- Shown only after the settings password is entered (see syncDeleteBtn) -->
+      <button class="reader-action-btn danger" id="deleteFileBtn" onclick="deleteCurrentFile()" title="Xóa file này" aria-label="Xóa file này" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>
+        </svg>
+      </button>
       <button class="reader-action-btn" onclick="toggleTOC()" title="Mục lục" aria-label="Mở mục lục tài liệu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
@@ -1116,6 +1129,13 @@ const MD_FOLDER = 'docs/md/';
 // Any relative .md path under the server root (folders are configurable in index.html)
 function isMdTarget(t) {
   return !!t && /\.md$/i.test(t) && !/^([a-z][a-z0-9+.-]*:|\/|\\)/i.test(t) && !/(^|[\\/])\.\.([\\/]|$)/.test(t);
+}
+
+// Files directly in uploads/ are deletable from the viewer (server API).
+const UPLOAD_PREFIX = 'uploads/';
+function isUploadTarget(t) {
+  return !!t && t.replace(/\\/g, '/').startsWith(UPLOAD_PREFIX) &&
+         t.split('/').length === 2 && !/\/$/.test(t);
 }
 
 // ═══════════════════════════════════════════
@@ -1203,7 +1223,7 @@ function renderMarkdown(md) {
   // Wrap <pre> blocks with language label + copy button.
   // Matches BOTH language-tagged and plain (no-language) code blocks so
   // every code block gets the same .code-block panel treatment.
-  return html.replace(/<pre><code(?: class="language-(\w+)")?>([\s\S]*?)<\/code><\/pre>/g, function(match, lang, code) {
+  const wrapped = html.replace(/<pre><code(?: class="language-(\w+)")?>([\s\S]*?)<\/code><\/pre>/g, function(match, lang, code) {
     const langLabel = lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : 'Code';
     const langClass = lang ? ' class="language-' + lang + '"' : '';
     return `
@@ -1216,6 +1236,8 @@ function renderMarkdown(md) {
       </div>
     `.trim();
   });
+  // Sanitize last: rewriting already-sanitized HTML could re-open an injection.
+  return DOMPurify.sanitize(wrapped);
 }
 
 // ═══════════════════════════════════════════
@@ -1273,12 +1295,22 @@ function renderTOC(headings) {
     return;
   }
 
-  let html = '<ul class="toc-list">';
+  // Built with DOM calls: heading text and ids come from untrusted documents.
+  const list = document.createElement('ul');
+  list.className = 'toc-list';
   headings.forEach(h => {
-    html += `<li class="toc-h${h.level}"><a href="#${h.id}" onclick="navigateToTOC(event, '${h.id}')"><span class="toc-dot"></span>${h.text}</a></li>`;
+    const li = document.createElement('li');
+    li.className = 'toc-h' + h.level;
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.addEventListener('click', (e) => navigateToTOC(e, h.id));
+    const dot = document.createElement('span');
+    dot.className = 'toc-dot';
+    a.append(dot, h.text);
+    li.appendChild(a);
+    list.appendChild(li);
   });
-  html += '</ul>';
-  tocBody.innerHTML = html;
+  tocBody.replaceChildren(list);
 }
 
 function navigateToTOC(e, id) {
@@ -1474,10 +1506,11 @@ function renderFileList(files) {
     card.innerHTML = `
       <div class="card-icon">${f.icon}</div>
       <div class="card-body">
-        <div class="card-title">${f.display}</div>
+        <div class="card-title"></div>
         <div class="card-meta">${f.date || 'md'}</div>
       </div>
     `;
+    card.querySelector('.card-title').textContent = f.display;
     card.addEventListener('click', () => loadFile(f.href));
     fileGrid.appendChild(card);
   });
@@ -1524,6 +1557,8 @@ function enhanceMarkdown() {
 // Load & render a single markdown file
 // ═══════════════════════════════════════════
 async function loadFile(href) {
+  currentFile = href;
+  syncDeleteBtn();
   readerBody.innerHTML = `
     <div class="loading">
       <div class="spinner"></div>
@@ -1548,6 +1583,7 @@ async function loadFile(href) {
 
     // Populate reader topbar & infobar
     readerTitle.textContent = displayNameText;
+    document.title =  'Doc Hub – ' + displayNameText;
     readerMeta.innerHTML = `${dateStr ? `📅 ${dateStr} · ` : ''}⏱ ${readingTime} đọc`;
 
     // Render body
@@ -1583,13 +1619,89 @@ async function loadFile(href) {
       <div class="error-state">
         <div class="error-icon">⚠️</div>
         <h2>Không thể tải tài liệu</h2>
-        <p>${err.message}</p>
+        <p class="error-message"></p>
         <p style="font-size:12px;color:var(--text-muted);margin-top:8px;">
-          URL: <code style="font-size:11px;">${href}</code>
+          URL: <code style="font-size:11px;"></code>
         </p>
         <button onclick="showList()" style="margin-top:16px;">Quay lại danh sách</button>
       </div>
     `;
+    // href comes from the address bar (?file=): never put it into innerHTML.
+    readerBody.querySelector('.error-message').textContent = err.message;
+    readerBody.querySelector('.error-state code').textContent = href;
+  }
+}
+
+// ═══════════════════════════════════════════
+// Delete a file being viewed (uploads/ only — server API)
+// ═══════════════════════════════════════════
+let currentFile = '';
+const GATE_KEY = 'doc-hub-settings-gate-v1';
+
+function gateSession() {
+  try { return JSON.parse(sessionStorage.getItem(GATE_KEY)) || {}; } catch (e) { return {}; }
+}
+
+// The delete button appears only when the settings password has been entered
+// in this browser (the gate session key shared with index.html), and only for
+// files inside uploads/.
+function settingsUnlocked() {
+  return !!gateSession().pass;
+}
+
+function syncDeleteBtn() {
+  const btn = document.getElementById('deleteFileBtn');
+  if (btn) btn.hidden = !(isUploadTarget(currentFile) && settingsUnlocked());
+}
+
+function uploadFileName(href) {
+  try { return decodeURIComponent(href.split('/').pop()); } catch (e) { return href.split('/').pop(); }
+}
+
+async function apiPost(route, payload) {
+  const res = await fetch('api/' + route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+  return await res.json();
+}
+
+async function deleteCurrentFile() {
+  if (!isUploadTarget(currentFile)) return;
+  const name = uploadFileName(currentFile);
+  // Drop focus first: the button keeps its red :focus style while the dialog
+  // is open, which would linger after the user presses Cancel.
+  if (document.activeElement) document.activeElement.blur();
+  if (!confirm('Xóa file "' + name + '"?\n(File sẽ bị xóa vĩnh viễn khỏi thư mục uploads trên server)')) return;
+  let pass = gateSession().pass || '';
+  const btn = document.getElementById('deleteFileBtn');
+  if (btn) btn.disabled = true;
+  try {
+    let d;
+    try {
+      d = await apiPost('uploads/delete', { password: pass, file: name });
+    } catch (e) {
+      throw new Error('không kết nối được server.');
+    }
+    if (!d.ok && d.error === 'wrong-password') {
+      // The button only shows when the password is remembered, so this means
+      // it changed elsewhere: ask for the new one, then re-sync the gate.
+      const entered = prompt('Mật khẩu cài đặt đã đổi — nhập mật khẩu mới để xóa:\n(bấm Hủy để bỏ qua)');
+      if (entered === null || entered === '') return;
+      const v = await apiPost('verify-password', { password: entered }).catch(() => null);
+      if (!v || !v.ok) throw new Error('sai mật khẩu cài đặt.');
+      pass = entered;
+      try { sessionStorage.setItem(GATE_KEY, JSON.stringify({ pass: pass })); } catch (e) { /* ignore */ }
+      d = await apiPost('uploads/delete', { password: pass, file: name });
+    }
+    if (!d.ok) throw new Error(d.error === 'not-found' ? 'file không còn trên server.' : 'server từ chối xóa.');
+    // Deleted: return to the hub (this page's own list is for docs/md/).
+    goBack();
+  } catch (e) {
+    alert('Không xóa được: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
