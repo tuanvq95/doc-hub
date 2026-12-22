@@ -62,9 +62,9 @@ def read_config():
     try:
         with open(CONFIG_FILE, encoding="utf-8") as f:
             cfg = json.load(f)
-        return int(cfg.get("port", 9091)), str(cfg.get("host", "0.0.0.0"))
+        return int(cfg.get("port", 9669)), str(cfg.get("host", "0.0.0.0"))
     except Exception:
-        return 9091, "0.0.0.0"
+        return 9669, "0.0.0.0"
 
 
 def load_state():
