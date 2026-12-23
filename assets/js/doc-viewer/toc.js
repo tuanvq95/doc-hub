@@ -15,6 +15,7 @@ function buildTOC() {
 
 function renderTOC(headings) {
   const tocBody = document.getElementById('tocBody');
+  setTOCSearch(false); // a new document starts unfiltered
   if (headings.length === 0) {
     tocBody.innerHTML = '<div class="toc-empty">Không có mục lục — file chưa có heading</div>';
     return;
@@ -75,6 +76,8 @@ function updateActiveTOC() {
   }
 
   links.forEach((a, i) => a.classList.toggle('active', i === index));
+  // While searching, leave the filtered list where the user put it
+  if (document.getElementById('tocSearchInput').value) return;
 
   // Scroll only the sidebar list (scrollIntoView would also move the page)
   const tocBody = document.getElementById('tocBody');
@@ -83,6 +86,64 @@ function updateActiveTOC() {
   if (item.top < box.top) tocBody.scrollTop -= box.top - item.top;
   else if (item.bottom > box.bottom) tocBody.scrollTop += item.bottom - box.bottom;
 }
+
+// ── Search in the TOC ──
+// Ignores case and Vietnamese accents ("muc" finds "Mục"), and treats
+// full/half-width Japanese alike. Kana voicing marks are kept (デ ≠ テ).
+function foldText(text) {
+  return text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
+}
+
+function filterTOC() {
+  const tocBody = document.getElementById('tocBody');
+  const query = foldText(document.getElementById('tocSearchInput').value.trim());
+  const items = tocBody.querySelectorAll('.toc-list li');
+  let found = 0;
+  items.forEach((li) => {
+    li.hidden = !foldText(li.textContent).includes(query);
+    if (!li.hidden) found++;
+  });
+
+  let empty = tocBody.querySelector('.toc-noresult');
+  if (!empty) {
+    empty = document.createElement('div');
+    empty.className = 'toc-empty toc-noresult';
+    empty.textContent = 'Không tìm thấy mục phù hợp';
+    tocBody.appendChild(empty);
+  }
+  empty.hidden = !items.length || found > 0;
+  tocBody.scrollTop = 0;
+}
+
+function setTOCSearch(open) {
+  const input = document.getElementById('tocSearchInput');
+  document.getElementById('tocSearch').hidden = !open;
+  document.getElementById('tocSearchBtn').setAttribute('aria-expanded', String(open));
+  if (open) {
+    input.focus();
+  } else if (input.value) {
+    input.value = '';
+    filterTOC();
+    updateActiveTOC();
+  }
+}
+
+function toggleTOCSearch() {
+  setTOCSearch(document.getElementById('tocSearch').hidden);
+}
+
+document.getElementById('tocSearchInput').addEventListener('input', filterTOC);
+document.getElementById('tocSearchInput').addEventListener('keydown', (e) => {
+  if (e.isComposing) return; // Enter/Esc still belong to the Japanese/Vietnamese IME
+  if (e.key === 'Enter') {
+    const first = document.querySelector('#tocBody li:not([hidden]) a');
+    if (first) first.click();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    setTOCSearch(false);
+    document.getElementById('tocSearchBtn').focus();
+  }
+});
 
 window.addEventListener('scroll', updateActiveTOC, { passive: true });
 window.addEventListener('resize', updateActiveTOC, { passive: true });
