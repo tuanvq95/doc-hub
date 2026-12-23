@@ -190,7 +190,12 @@ body.toc-open .toc-panel {
   margin: 0;
 }
 
-.toc-close {
+.toc-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.toc-icon-btn {
   width: 24px;
   height: 24px;
   display: flex;
@@ -204,12 +209,33 @@ body.toc-open .toc-panel {
   transition: all var(--transition);
 }
 
-.toc-close:hover {
+.toc-icon-btn:hover,
+.toc-icon-btn[aria-expanded="true"] {
   background: var(--bg);
   color: var(--text);
 }
 
-.toc-close svg { width: 16px; height: 16px; }
+.toc-icon-btn svg { width: 16px; height: 16px; }
+
+.toc-search { padding: 8px 10px 0; }
+
+.toc-search input {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 10px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.toc-search input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.toc-list li[hidden] { display: none; }
 
 .toc-body {
   padding: 12px 10px 20px;
