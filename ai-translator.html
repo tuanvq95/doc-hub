@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doc Hub – AI Translator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌐</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!-- order matters: later files override earlier ones -->
+<link rel="stylesheet" href="assets/css/app-header.css">
+<link rel="stylesheet" href="assets/css/comic-style.css">
+<link rel="stylesheet" href="assets/css/settings.css">
+<link rel="stylesheet" href="assets/css/ai-translator.css">
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="inner">
+    <div class="brands">
+    <a class="brand" href="index.html" title="Về danh sách tài liệu" aria-label="Tài liệu">
+      <span class="brand-icon" aria-hidden="true">📄</span>
+      <span class="brand-text">
+        <span class="brand-name">Tài liệu</span>
+        <span class="brand-sub">Thư viện số</span>
+      </span>
+    </a>
+    <a class="brand active" href="ai-translator.html" aria-label="AI Translator" aria-current="page">
+      <span class="brand-icon brand-icon-ai" aria-hidden="true">A文</span>
+      <span class="brand-text">
+        <span class="brand-name">AI Translator</span>
+        <span class="brand-sub">Dịch thuật IT</span>
+      </span>
+    </a>
+    </div>
+    <nav class="header-actions" aria-label="Công cụ hiển thị">
+      <button class="action-btn" id="themeBtn" onclick="toggleTheme()" title="Đổi giao diện" aria-label="Đổi giao diện sáng/tối">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </button>
+      <button class="action-btn" id="settingsBtn" onclick="toggleSettings()" title="Cài đặt" aria-label="Mở cài đặt" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <!-- ================= Method selector ================= -->
+  <div class="method-bar">
+    <div class="method-toggle" role="tablist" aria-label="Phương thức dịch">
+      <button id="methodAiBtn" class="active">🤖 Dịch bằng AI</button>
+      <button id="methodGoogleBtn">🌐 Google Dịch</button>
+    </div>
+    <label class="fallback-wrap" id="fallbackWrap" title="Tự động thử Google Dịch nếu AI dịch thất bại (có thông báo)">
+      <input type="checkbox" id="fallbackCheckbox">
+      Dùng Google dự phòng khi AI lỗi
+    </label>
+    <div class="method-status">
+      <span class="badge" id="methodBadge"><span class="dot"></span><span id="methodBadgeText">Dịch bằng AI</span></span>
+      <span class="badge badge-warning" id="apiStatusBadge" style="display:none"><span class="dot"></span><span id="apiStatusText">API chưa cấu hình</span></span>
+    </div>
+  </div>
+
+  <!-- ================= Setup warning (AI chưa cấu hình) ================= -->
+  <div class="setup-warning" id="setupWarning">
+    <span>⚠️</span>
+    <div style="flex:1">
+      <strong>AI chưa được cấu hình đầy đủ.</strong>
+      <span>Mở Cài đặt và nhập API Key (các mục khác đã điền sẵn).</span>
+    </div>
+    <button class="btn btn-sm btn-primary" id="setupWarningBtn">Mở Cài đặt</button>
+  </div>
+
+  <!-- ================= Control bar ================= -->
+  <div class="control-bar">
+    <div class="lang-group">
+      <label for="sourceLang">Nguồn</label>
+      <select id="sourceLang"></select>
+    </div>
+    <button class="btn btn-icon" id="swapBtn" title="Đảo ngôn ngữ" aria-label="Đảo ngôn ngữ">⇄</button>
+    <div class="lang-group">
+      <label for="targetLang">Đích</label>
+      <select id="targetLang"></select>
+    </div>
+    <div class="control-spacer"></div>
+    <span class="kbd-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> để dịch · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> sao chép bản dịch</span>
+    <button class="btn btn-primary" id="translateBtn">▶ Dịch</button>
+    <button class="btn" id="cancelBtn" style="display:none">✕ Hủy</button>
+  </div>
+
+  <div class="prompt-hint" id="promptHint">⚠️ System Prompt mặc định chỉ dành cho Japanese→Vietnamese. Với ngôn ngữ đích khác, hãy sửa System Prompt trong Cài đặt.</div>
+
+  <!-- ================= Translation panels ================= -->
+  <div class="panels">
+    <!-- Source -->
+    <section class="panel" aria-label="Văn bản gốc">
+      <div class="panel-head">
+        <h2>Văn bản gốc</h2>
+        <div class="panel-tools">
+          <button class="btn btn-sm" id="sourceMdBtn" title="Xem dạng Markdown" aria-pressed="false">MD</button>
+          <button class="btn btn-sm btn-delete" id="clearSourceBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> Xóa</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <textarea id="sourceText" placeholder="Nhập văn bản rồi bấm Dịch, hoặc dán để dịch ngay..." spellcheck="false"></textarea>
+        <div class="md-view" id="sourcePreview" title="Bấm để sửa nội dung"></div>
+      </div>
+      <div class="panel-foot">
+        <span id="charCount">0 ký tự</span>
+        <span id="sourceLangLabel"></span>
+      </div>
+    </section>
+
+    <!-- Target -->
+    <section class="panel" aria-label="Bản dịch">
+      <div class="panel-head">
+        <h2>Bản dịch</h2>
+        <div class="panel-tools">
+          <button class="btn btn-sm" id="targetMdBtn" title="Xem dạng Markdown" aria-pressed="false">MD</button>
+          <button class="btn btn-sm" id="expandBtn" title="Xem toàn bộ bản dịch trong cửa sổ rộng">⛶ Mở rộng</button>
+          <button class="btn btn-sm btn-delete" id="clearTargetBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> Xóa</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="output-area placeholder" id="targetText">Bản dịch sẽ hiển thị tại đây…</div>
+        <div class="md-view" id="targetPreview"></div>
+        <div class="output-loading" id="outputLoading">
+          <div class="spinner"></div>
+          <span style="font-size:13px;color:var(--text-secondary)">Đang dịch…</span>
+        </div>
+      </div>
+      <div class="output-error" id="outputError"></div>
+      <div class="panel-foot">
+        <span id="targetInfo"></span>
+        <span id="targetLangLabel"></span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= History ================= -->
+  <section class="history-section">
+    <div class="history-head" id="historyHead">
+      <h2>🕘 Lịch sử dịch <span class="history-count" id="historyCount">0</span></h2>
+      <div style="display:flex;gap:6px" onclick="event.stopPropagation()">
+        <button class="btn btn-sm btn-danger-ghost" id="clearHistoryBtn">Xóa tất cả</button>
+        <span id="historyToggleIcon" style="align-self:center;color:var(--text-muted)">▼</span>
+      </div>
+    </div>
+    <div class="history-body" id="historyBody">
+      <div class="history-empty" id="historyEmpty">Chưa có lịch sử dịch nào.</div>
+      <div id="historyList"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= Viewer: xem bản dịch cỡ lớn ================= -->
+<div class="modal-overlay" id="viewerOverlay">
+  <div class="modal viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <div class="modal-head">
+      <h2 id="viewerTitle">Bản dịch</h2>
+      <div class="panel-tools">
+        <button class="btn btn-sm" id="viewerMdBtn" title="Xem dạng Markdown" aria-pressed="false">MD</button>
+        <button class="modal-close" id="viewerCloseBtn" aria-label="Đóng">×</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="output-area" id="viewerText"></div>
+      <div class="md-view" id="viewerPreview"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- Markdown: nếu CDN bị chặn, app vẫn chạy (chỉ mất chế độ xem MD và paste giữ format) -->
+<!-- ═══ Settings drawer (shared with index.html) ═══ -->
+<div class="settings-overlay" id="settingsOverlay" onclick="closeSettings()"></div>
+<aside class="settings-panel" id="settingsPanel" data-tab="api" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="settings-header">
+    <h2 id="settingsTitle">⚙️ Cài đặt</h2>
+    <button class="settings-close" onclick="closeSettings()" aria-label="Đóng cài đặt" title="Đóng (Esc)">×</button>
+  </div>
+  <div class="settings-tabs" role="tablist" aria-label="Nhóm cài đặt">
+    <a class="settings-tab" href="index.html#settings" title="Cài đặt thư mục nằm ở trang Tài liệu">📁 Thư mục ↗</a>
+    <button type="button" class="settings-tab" role="tab" data-tab="api" onclick="setSettingsTab('api')">🤖 AI API</button>
+    <button type="button" class="settings-tab" role="tab" data-tab="prompt" onclick="setSettingsTab('prompt')">📝 Prompt</button>
+  </div>
+</aside>
+
+<!-- Markdown: nếu CDN bị chặn, app vẫn chạy (chỉ mất chế độ xem MD và paste giữ format) -->
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script async src="https://cdn.jsdelivr.net/npm/turndown@7.2.0/dist/turndown.js" integrity="sha384-OGauEFaI5hnS8jXK4qdSGShAUAObMBKoLXgcL1ORhRh7ulx5jPZH35qVpacIEA4Z" crossorigin="anonymous"></script>
+<script async src="https://cdn.jsdelivr.net/npm/turndown-plugin-gfm@1.0.2/dist/turndown-plugin-gfm.js" integrity="sha384-2TroN1N6OfLQ+K4qttptnIfMREzUlMa3hW/nZqDZXv7Sm9BkESfGEupDEqCbzyRl" crossorigin="anonymous"></script>
+<!-- Classic scripts, order matters: they share one global scope -->
+<script src="assets/js/theme.js"></script>
+<script src="assets/js/header.js"></script>
+<script src="assets/js/ai/config.js"></script>
+<script src="assets/js/ai/client.js"></script>
+<script src="assets/js/ai/settings-ui.js"></script>
+<script src="assets/js/settings-panel.js"></script>
+<script src="assets/js/ai-translator/state.js"></script>
+<script src="assets/js/ai-translator/markdown.js"></script>
+<script src="assets/js/ai-translator/ai-adapter.js"></script>
+<script src="assets/js/ai-translator/google-adapter.js"></script>
+<script src="assets/js/ai-translator/history.js"></script>
+<script src="assets/js/ai-translator/ui.js"></script>
+<script src="assets/js/ai-translator/translator.js"></script>
+<script src="assets/js/ai-translator/events.js"></script>
+<script src="assets/js/ai-translator/app.js"></script>
+</body>
+</html>
