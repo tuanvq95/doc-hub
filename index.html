@@ -13,6 +13,7 @@
 
 <!-- Shared reader header CSS -->
 <link rel="stylesheet" href="assets/css/reader-header.css">
+<link rel="stylesheet" href="assets/css/app-header.css">
 
 <style>
 </style>
@@ -101,79 +102,6 @@ body {
   transition: background var(--transition), color var(--transition);
   -webkit-font-smoothing: antialiased;
 }
-
-/* ═══ Header ═══ */
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  height: 60px;
-  background: color-mix(in srgb, var(--bg-card) 88%, transparent);
-  backdrop-filter: blur(16px) saturate(180%);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-}
-
-.header .inner {
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: 0 24px;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.header .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text);
-  text-decoration: none;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.header .brand-icon {
-  width: 34px;
-  height: 34px;
-  background: linear-gradient(135deg, var(--accent), #a855f7);
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-}
-
-.header-actions { display: flex; align-items: center; gap: 6px; }
-
-.action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.action-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
-}
-
-.action-btn svg { width: 16px; height: 16px; }
 
 /* ═══ Main container ═══ */
 .container {
@@ -517,7 +445,6 @@ body {
 /* Tablet / small laptop — reader card gets more breathing room */
 @media (max-width: 1024px) {
   .container { padding: 40px 20px 64px; }
-  .header .inner { padding: 0 20px; }
   .reader-body { padding: 16px; }
 }
 
@@ -526,8 +453,6 @@ body {
   .hero h1 { font-size: 24px; }
   .grid { grid-template-columns: 1fr; gap: 10px; }
   .card { padding: 14px 16px; }
-  .header .inner { padding: 0 12px; }
-  .header .brand span { display: none; }
   .reader-header { padding: 0 12px; }
   .reader-back-btn span { display: none; }
   .reader-content { padding: 12px; }
@@ -777,84 +702,10 @@ body {
 </style>
 
 <!-- Settings drawer + dynamic folder sections -->
+<link rel="stylesheet" href="assets/css/settings.css">
 <style>
 .folder-section + .folder-section { margin-top: 60px; }
 .folder-section .hero h1 { max-width: 100%; overflow-wrap: anywhere; }
-
-.settings-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 300;
-  background: rgba(0,0,0,0.4);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-.settings-overlay.open { opacity: 1; pointer-events: auto; }
-
-.settings-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 310;
-  width: 400px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-card);
-  color: var(--text);
-  border-left: 3px solid var(--ink);
-  box-shadow: -6px 0 0 var(--comic-shadow);
-  transform: translateX(105%);
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  visibility: hidden;
-}
-.settings-panel.open { transform: translateX(0); visibility: visible; }
-
-.settings-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 18px;
-  border-bottom: 2px solid var(--ink);
-  background: var(--accent-soft);
-}
-.settings-header h2 {
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-.settings-close {
-  width: 32px;
-  height: 32px;
-  font-size: 20px;
-  line-height: 1;
-  color: var(--text);
-  background: var(--bg-card);
-  border: 2px solid var(--ink);
-  border-radius: var(--radius-sm);
-  box-shadow: 2px 2px 0 var(--comic-shadow);
-  cursor: pointer;
-}
-.settings-close:hover { color: var(--accent); }
-.settings-close:active { transform: translate(2px, 2px); box-shadow: none; }
-.settings-header-actions { display: flex; align-items: center; gap: 8px; }
-.settings-lock {
-  padding: 6px 12px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text);
-  background: var(--bg-card);
-  border: 2px solid var(--ink);
-  border-radius: var(--radius-sm);
-  box-shadow: 2px 2px 0 var(--comic-shadow);
-  cursor: pointer;
-}
-.settings-lock:hover { background: var(--accent-soft); }
-.settings-lock:active { transform: translate(2px, 2px); box-shadow: none; }
 
 .settings-hint {
   padding: 12px 18px;
@@ -1197,13 +1048,22 @@ body {
 <!-- Header -->
 <header class="header">
   <div class="inner">
-    <button class="brand" onclick="location.reload()" title="Tải lại danh sách" aria-label="Tài liệu — tải lại trang">
-      <span class="brand-icon">📄</span>
+    <div class="brands">
+    <button class="brand active" onclick="location.reload()" title="Tải lại danh sách" aria-label="Tài liệu — tải lại trang" aria-current="page">
+      <span class="brand-icon" aria-hidden="true">📄</span>
       <span class="brand-text">
         <span class="brand-name">Tài liệu</span>
         <span class="brand-sub">Thư viện số</span>
       </span>
     </button>
+    <a class="brand" href="ai-translator.html" title="Mở AI Translator" aria-label="AI Translator">
+      <span class="brand-icon brand-icon-ai" aria-hidden="true">A文</span>
+      <span class="brand-text">
+        <span class="brand-name">AI Translator</span>
+        <span class="brand-sub">Dịch thuật IT</span>
+      </span>
+    </a>
+    </div>
     <nav class="header-actions" aria-label="Công cụ hiển thị">
       <button class="action-btn" id="viewToggleBtn" onclick="toggleView()" title="Đổi chế độ hiển thị" aria-label="Đổi chế độ hiển thị">
         <svg id="viewIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1226,7 +1086,7 @@ body {
           <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
         </svg>
       </button>
-      <button class="action-btn" id="settingsBtn" onclick="toggleSettings()" title="Cài đặt thư mục tài liệu" aria-label="Mở cài đặt thư mục tài liệu" aria-expanded="false">
+      <button class="action-btn" id="settingsBtn" onclick="toggleSettings()" title="Cài đặt" aria-label="Mở cài đặt" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -1290,15 +1150,21 @@ body {
 
 <!-- ═══ Settings drawer (folder configuration) ═══ -->
 <div class="settings-overlay" id="settingsOverlay" onclick="closeSettings()"></div>
-<aside class="settings-panel" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+<aside class="settings-panel" id="settingsPanel" data-tab="folders" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <div class="settings-header">
-    <h2 id="settingsTitle">⚙️ Cài đặt thư mục</h2>
+    <h2 id="settingsTitle">⚙️ Cài đặt</h2>
     <div class="settings-header-actions">
       <button type="button" class="settings-lock" id="settingsLockBtn" onclick="lockSettings()" hidden
               title="Khóa lại — lần tới mở sẽ yêu cầu nhập mật khẩu">🔒 Khóa</button>
       <button class="settings-close" onclick="closeSettings()" aria-label="Đóng cài đặt" title="Đóng (Esc)">×</button>
     </div>
   </div>
+  <div class="settings-tabs" role="tablist" aria-label="Nhóm cài đặt">
+    <button type="button" class="settings-tab active" role="tab" data-tab="folders" aria-selected="true" onclick="setSettingsTab('folders')">📁 Thư mục</button>
+    <button type="button" class="settings-tab" role="tab" data-tab="api" onclick="setSettingsTab('api')">🤖 AI API</button>
+    <button type="button" class="settings-tab" role="tab" data-tab="prompt" onclick="setSettingsTab('prompt')">📝 Prompt</button>
+  </div>
+  <div class="settings-pane" data-pane="folders" role="tabpanel">
   <!-- Password gate: shown until the correct password is entered -->
   <div class="password-gate" id="passwordGate">
     <div class="gate-icon">🔒</div>
@@ -1340,6 +1206,7 @@ body {
     <div class="folder-list" id="folderList"></div>
     <button class="settings-add-btn" id="addFolderBtn" onclick="addFolder()">＋ Thêm folder</button>
   </div>
+  </div>
 </aside>
 
 <!-- Icon picker popup -->
@@ -1348,6 +1215,11 @@ body {
 </div>
 
 <script src="assets/js/theme.js"></script>
+<script src="assets/js/header.js"></script>
+<script src="assets/js/ai/config.js"></script>
+<script src="assets/js/ai/client.js"></script>
+<script src="assets/js/ai/settings-ui.js"></script>
+<script src="assets/js/settings-panel.js"></script>
 <script>
 // ═══════════════════════════════════════════
 // Helpers
@@ -1827,31 +1699,9 @@ function loadFileList() {
 // ═══════════════════════════════════════════
 // Settings drawer
 // ═══════════════════════════════════════════
-function isSettingsOpen() {
-  return document.getElementById('settingsPanel').classList.contains('open');
-}
-
-function openSettings() {
-  document.getElementById('settingsPanel').classList.add('open');
-  document.getElementById('settingsOverlay').classList.add('open');
-  document.getElementById('settingsBtn').setAttribute('aria-expanded', 'true');
-  applyGateState();
-  const closeBtn = document.querySelector('#settingsPanel .settings-close');
-  if (closeBtn) closeBtn.focus({ preventScroll: true });
-}
-
-function closeSettings() {
-  closeIconPicker();
-  document.getElementById('settingsPanel').classList.remove('open');
-  document.getElementById('settingsOverlay').classList.remove('open');
-  const btn = document.getElementById('settingsBtn');
-  btn.setAttribute('aria-expanded', 'false');
-  btn.focus({ preventScroll: true });
-}
-
-function toggleSettings() {
-  if (isSettingsOpen()) closeSettings(); else openSettings();
-}
+// Hooks called by assets/js/settings-panel.js
+function onSettingsOpen() { applyGateState(); }
+function onSettingsClose() { closeIconPicker(); }
 
 // ═══════════════════════════════════════════
 // Settings password gate
@@ -1977,6 +1827,11 @@ document.addEventListener('DOMContentLoaded', () => {
     apiPost('verify-password', { password: gateSession().pass }).then((d) => {
       if (!d || !d.ok) { sharedUnlocked = false; gateClear(); syncDeleteButtons(); }
     }).catch(() => { /* offline: keep session state */ });
+  }
+  // ai-translator.html links here to reach the folder tab
+  if (location.hash === '#settings') {
+    history.replaceState(null, '', location.pathname + location.search);
+    openSettings('folders');
   }
   refreshSharedFolders().then(() => {
     // Re-pull the shared list a moment later in case another member just edited it.
@@ -2922,53 +2777,6 @@ function initSearch() {
     });
   }
 }
-
-// ═══════════════════════════════════════════
-// Theme toggle
-// ═══════════════════════════════════════════
-let currentTheme = readTheme();
-
-function applyTheme(theme) {
-  theme = theme === 'dark' ? 'dark' : 'light';
-  currentTheme = theme;
-  saveTheme(theme);
-
-  const icon = document.getElementById('themeIcon');
-
-  if (theme === 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-  } else {
-    document.documentElement.setAttribute('data-theme', 'light');
-    icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
-  }
-}
-
-watchTheme(applyTheme);
-
-function toggleTheme() {
-  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
-}
-
-// ═══════════════════════════════════════════
-// Header scroll animation
-// ═══════════════════════════════════════════
-(function initHeaderScroll() {
-  const header = document.querySelector('.header');
-  if (!header) return;
-  let ticking = false;
-  function update() {
-    header.classList.toggle('scrolled', window.scrollY > 12);
-    ticking = false;
-  }
-  window.addEventListener('scroll', function() {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(update);
-    }
-  }, { passive: true });
-  update();
-})();
 
 // ═══════════════════════════════════════════
 // Init
