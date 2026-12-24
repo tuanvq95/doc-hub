@@ -91,7 +91,7 @@ async function loadFile(href) {
   showReader();
 
   try {
-    const res = await fetch(href);
+    const res = await fetch(href, { cache: 'no-cache' }); // never a stale copy
     if (!res.ok) throw new Error(`HTTP ${res.status} - File not found`);
 
     const md = await res.text();
