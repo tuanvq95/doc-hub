@@ -32,6 +32,13 @@ Thêm / sửa / xóa tài liệu xong chỉ cần **refresh trình duyệt**, kh
   - Đổi mật khẩu: mở cài đặt → khối "🔑 Đổi mật khẩu cài đặt".
 - Tính năng chọn thư mục bằng hộp thoại có thể tắt bằng `"allowLocalPicker": false` trong `config.json` (chỉ tắt hộp thoại 📂, không ảnh hưởng folder chia sẻ).
 
+## AI Translator (`ai-translator.html`)
+
+- Mở bằng brand **AI Translator** trên thanh tiêu đề.
+- Dịch bằng AI (API tương thích OpenAI) hoặc Google Dịch; có lịch sử và xem trước Markdown.
+- Cấu hình ở **⚙️ Cài đặt** → tab **AI API** và **Prompt** (không cần mật khẩu; lưu riêng trong `localStorage` của từng trình duyệt).
+- Lưu ý bảo mật: API key nằm trong `localStorage`, file `.html` mở từ folder chia sẻ cùng server có thể đọc được. Chế độ Google Dịch gửi nội dung ra endpoint công khai của Google — không dùng cho tài liệu mật.
+
 ## Quản lý server (`manage.cmd`)
 
 Double-click `manage.cmd` để mở menu, đầu menu luôn hiện trạng thái (đang chạy / đã dừng, PID, địa chỉ, auto start):
@@ -85,5 +92,8 @@ Muốn máy khác trong mạng LAN truy cập: dùng `http://<IP máy chạy ser
 | `server.py` | Server HTTP (UTF-8, API chia sẻ folder + mật khẩu, mount thư mục ngoài `/api/pick-folder`) |
 | `index.html` | Trang chính: danh sách tài liệu, tìm kiếm, cài đặt folder |
 | `doc-viewer.html` | Trang đọc `.md` (render markdown, highlight code) |
-| `assets/css/` | CSS dùng chung, CSS của doc-viewer và theme |
+| `ai-translator.html` | Trang dịch thuật AI / Google |
+| `assets/css/` | CSS dùng chung (header, cài đặt), CSS của từng trang và theme |
 | `assets/js/doc-viewer/` | JavaScript của `doc-viewer.html` (core, markdown, toc, ui, files, app) |
+| `assets/js/ai-translator/` | JavaScript của `ai-translator.html` |
+| `assets/js/ai/` | Cấu hình, API client và form cài đặt AI (dùng chung) |

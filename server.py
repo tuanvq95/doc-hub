@@ -319,6 +319,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Security-Policy",
                              "sandbox allow-scripts allow-popups allow-forms allow-modals")
             self.send_header("X-Content-Type-Options", "nosniff")
+        # Documents are replaced in place (upload overwrite, edits on disk).
+        # Without this the browser guesses a freshness time and keeps showing
+        # the old copy; "no-cache" makes it revalidate (304 when unchanged).
+        if path and not path.startswith("/api/"):  # API replies set no-store
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def _is_blocked(self):
